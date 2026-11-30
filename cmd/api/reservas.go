@@ -46,7 +46,7 @@ func buildReservas(cfg config.Config, db *mongodriver.Database, places *negocios
 	}
 	payRepo := pagos.NewRepository(db)
 	pay := pagos.NewService(payRepo, api, pagos.NewRedis(rdb), pagos.ReservasDe(repo, svc), places, cursor,
-		pagos.Config{WebhookSecret: cfg.Stripe.WebhookSecret, LinkBase: cfg.Mail.LinkBase}, log)
+		pagos.Config{WebhookSecret: cfg.Stripe.WebhookSecret, ConnectWebhookSecret: cfg.Stripe.ConnectWebhookSecret, LinkBase: cfg.Mail.LinkBase}, log)
 	svc.WithAnticipos(pay).WithRefunder(pay)
 	registry.RegisterExporter(pagos.NewPrivacy(payRepo))
 	registry.RegisterExporter(pagos.NewLiquidacionesPrivacy(payRepo))

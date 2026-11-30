@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/stripe/stripe-go/v86/webhook"
 
 	"github.com/WhereverApp2026/wherever-backend/internal/negocios"
 )
@@ -74,4 +75,19 @@ func TestPago_Abierto(t *testing.T) {
 	assert.True(t, Pago{Estado: EstadoRequierePago}.Abierto())
 	assert.True(t, Pago{Estado: EstadoProcesando}.Abierto())
 	assert.False(t, Pago{Estado: EstadoAprobado}.Abierto())
+}
+
+// nv-95: el webhook acepta la firma del secreto de la cuenta o la del de Connect; uno vacío no
+// cuenta y uno ajeno no pasa.
+func TestVerificarFirma_DosSecretos(t *testing.T) {
+	payload := []byte(`{"id":"evt_1"}`)
+	firma := func(secret string) string {
+		return webhook.GenerateTestSignedPayload(&webhook.UnsignedPayload{Payload: payload, Secret: secret}).Header
+	}
+	assert.NoError(t, VerificarFirma(payload, firma("whsec_cuenta"), "whsec_cuenta", "whsec_connect"))
+	assert.NoError(t, VerificarFirma(payload, firma("whsec_connect"), "whsec_cuenta", "whsec_connect"))
+	assert.NoError(t, VerificarFirma(payload, firma("whsec_cuenta"), "whsec_cuenta", ""))
+	assert.ErrorIs(t, VerificarFirma(payload, firma("whsec_connect"), "whsec_cuenta", ""), ErrFirma)
+	assert.ErrorIs(t, VerificarFirma(payload, firma("whsec_otro"), "whsec_cuenta", "whsec_connect"), ErrFirma)
+	assert.ErrorIs(t, VerificarFirma(payload, firma("whsec_cuenta")), ErrFirma, "sin secretos no pasa nada")
 }

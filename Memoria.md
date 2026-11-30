@@ -1074,3 +1074,9 @@
 - Decisión: `UseToken` ahora falla si otra petición marcó el código primero (`ModifiedCount == 0` → 400): dos restablecer simultáneos con el código correcto no cambian la contraseña dos veces.
 - Pendiente: la app cambia la pantalla de «Nueva contraseña» desde el enlace por correo + código + contraseña nueva. Los enlaces de restablecer ya enviados dejan de servir al desplegar.
 
+## NV-95 — Webhook de Connect para activar los cobros (2026-11-29)
+- Estado: rama `nv-95-webhook-connect`. Hallazgo al probar un anticipo contra el servidor: la cuenta Express del negocio quedó activa en Stripe, pero `cobros.estado` siguió `pendiente`. El endpoint de Stripe solo tenía `payment_intent.succeeded`, `payment_intent.payment_failed` y `charge.refunded`, y no era de Connect. Stripe manda `account.updated` de las cuentas conectadas solo a un endpoint de **Connect**, que tiene su propio secreto de firma. Spec en Borrador con evidencia.
+- Decisión: `STRIPE_CONNECT_WEBHOOK_SECRET` (SSM `/wherever/dev/STRIPE_CONNECT_WEBHOOK_SECRET`, la carga `deploy-env.sh` por ruta); `VerificarFirma` acepta la firma de cualquiera de los dos secretos. Misma ruta `/api/v1/webhooks/stripe`, sin rutas ni índices nuevos.
+- Operación: en Stripe (modo prueba) un segundo endpoint con «escuchar eventos de cuentas conectadas» y `account.updated` hacia la misma URL; su secreto va directo a SSM sin imprimirse.
+- A evitar: probar Connect solo con el doble de Stripe no revela este hueco: el doble firma todo con un secreto. Al dar de alta webhooks, revisa los eventos de cuentas conectadas.
+

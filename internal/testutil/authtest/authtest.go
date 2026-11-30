@@ -291,7 +291,7 @@ func build(t testing.TB, client *platformmongo.Client, rdb *goredis.Client, cfg 
 	stripeDoble := stripetest.New(t)
 	payRepo := pagos.NewRepository(client.DB())
 	pays := pagos.NewService(payRepo, pagos.NewClient(stripetest.SecretKey, stripeDoble.URL), pagos.NewRedis(rdb), pagos.ReservasDe(bookingRepo, bookings),
-		businessRepo, cursor, pagos.Config{WebhookSecret: stripetest.WebhookSecret, LinkBase: cfg.Mail.LinkBase}, log).WithCLABEs(pagos.CLABEsDe(exp))
+		businessRepo, cursor, pagos.Config{WebhookSecret: stripetest.WebhookSecret, ConnectWebhookSecret: stripetest.ConnectWebhookSecret, LinkBase: cfg.Mail.LinkBase}, log).WithCLABEs(pagos.CLABEsDe(exp))
 	bookings.WithAnticipos(pays).WithRefunder(pays)
 	altaSvc.WithDeposito(pays)
 	registry.RegisterExporter(pagos.NewPrivacy(payRepo))

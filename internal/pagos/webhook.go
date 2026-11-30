@@ -72,7 +72,7 @@ func (s *Service) Webhook(ctx context.Context, payload []byte, firma string) err
 	if s.cfg.WebhookSecret == "" || s.stripe == nil {
 		return errNoDisponible()
 	}
-	if err := VerificarFirma(payload, firma, s.cfg.WebhookSecret); err != nil {
+	if err := VerificarFirma(payload, firma, s.cfg.WebhookSecret, s.cfg.ConnectWebhookSecret); err != nil {
 		return apperr.BadRequest("firma inválida")
 	}
 	var ev evento

@@ -141,7 +141,10 @@ const (
 	KeyImagenesRegion   = "IMAGENES_REGION"
 	KeyStripeSecretKey  = "STRIPE_SECRET_KEY"     // #nosec G101 -- nombre de la variable, no su valor
 	KeyStripeWebhook    = "STRIPE_WEBHOOK_SECRET" // #nosec G101 -- nombre de la variable, no su valor
-	KeyStripeAPIURL     = "STRIPE_API_URL"
+	// KeyStripeConnectWebhook firma el webhook de Connect (`account.updated` de las cuentas de
+	// los negocios, nv-95); Stripe le da su propio secreto.
+	KeyStripeConnectWebhook = "STRIPE_CONNECT_WEBHOOK_SECRET" // #nosec G101 -- nombre de la variable, no su valor
+	KeyStripeAPIURL         = "STRIPE_API_URL"
 	// KeyGoogleClientID es el cliente OAuth «Web» de Google que firma la audiencia de los
 	// id_token de Android e iOS (nv-72). No es secreto (va en la app), pero no se hardcodea.
 	KeyGoogleClientID = "GOOGLE_CLIENT_ID"
@@ -173,7 +176,7 @@ var optionalKeys = []string{
 	KeyAppVersionMinima, KeyAppVersionActual, KeyTerminosVersion, KeyAvisoVersion, KeyMantenimiento,
 	KeyFCMProjectID, KeyFCMCredenciales, KeyFCMURL, KeyDataKeys,
 	KeyImagenesBucket, KeyImagenesURL, KeyImagenesRegion,
-	KeyStripeSecretKey, KeyStripeWebhook, KeyStripeAPIURL,
+	KeyStripeSecretKey, KeyStripeWebhook, KeyStripeConnectWebhook, KeyStripeAPIURL,
 	KeyGoogleClientID,
 }
 
@@ -324,9 +327,10 @@ func Load(getenv func(string) string) (Config, error) {
 		},
 		GoogleClientID: strings.TrimSpace(getenv(KeyGoogleClientID)),
 		Stripe: Stripe{
-			SecretKey:     strings.TrimSpace(getenv(KeyStripeSecretKey)),
-			WebhookSecret: strings.TrimSpace(getenv(KeyStripeWebhook)),
-			APIURL:        strings.TrimRight(strings.TrimSpace(getenv(KeyStripeAPIURL)), "/"),
+			SecretKey:            strings.TrimSpace(getenv(KeyStripeSecretKey)),
+			WebhookSecret:        strings.TrimSpace(getenv(KeyStripeWebhook)),
+			ConnectWebhookSecret: strings.TrimSpace(getenv(KeyStripeConnectWebhook)),
+			APIURL:               strings.TrimRight(strings.TrimSpace(getenv(KeyStripeAPIURL)), "/"),
 		},
 		Imagenes: Imagenes{
 			Bucket: strings.TrimSpace(getenv(KeyImagenesBucket)),
@@ -714,6 +718,8 @@ func (f FCM) validate(env string) []error {
 type Stripe struct {
 	SecretKey     string
 	WebhookSecret string
+	// ConnectWebhookSecret firma el webhook de Connect (nv-95); vacío = solo el de la cuenta.
+	ConnectWebhookSecret string
 	// APIURL apunta al doble de Stripe en pruebas; vacío = la API real.
 	APIURL string
 }

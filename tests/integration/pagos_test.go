@@ -261,8 +261,9 @@ func TestPagos_ConnectSaldoYCorteSemanal(t *testing.T) {
 	assert.Equal(t, negocios.CobrosPendiente, got.Cobros.Estado)
 	assert.Equal(t, pagos.ComisionPctInicial, got.Cobros.ComisionPct)
 
-	// account.updated la activa.
-	payload, firma := pagostest.Evento("evt_cuenta_1", pagos.EventoCuenta, stripetest.AccountUpdated(got.Cobros.StripeAccountID, true))
+	// account.updated la activa. Llega por el webhook de Connect, con su propio secreto (nv-95).
+	payload, _ := pagostest.Evento("evt_cuenta_1", pagos.EventoCuenta, stripetest.AccountUpdated(got.Cobros.StripeAccountID, true))
+	firma := stripetest.SignedEvent(payload, stripetest.ConnectWebhookSecret, time.Time{})
 	require.Equal(t, http.StatusOK, pagostest.Webhook(t, env.App(), payload, firma))
 	got, err = negocios.NewRepository(env.Mongo.DB()).FindByID(context.Background(), b.ID)
 	require.NoError(t, err)
