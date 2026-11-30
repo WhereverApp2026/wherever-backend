@@ -24,6 +24,8 @@ import (
 const (
 	SecretKey     = "sk_test_doble"         // #nosec G101 -- llave del doble, no de Stripe
 	WebhookSecret = "whsec_doble_de_prueba" // #nosec G101 -- secreto del doble, no de Stripe
+	// ConnectWebhookSecret firma los eventos del webhook de Connect en las pruebas (nv-95).
+	ConnectWebhookSecret = "whsec_doble_connect" // #nosec G101 -- secreto del doble, no de Stripe
 )
 
 // Call es una petición recibida.

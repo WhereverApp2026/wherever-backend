@@ -189,14 +189,18 @@ func (c *Client) CreateExternalAccount(ctx context.Context, account, clabe, titu
 var ErrFirma = errors.New("firma de Stripe inválida")
 
 // VerificarFirma valida `Stripe-Signature` sobre el cuerpo crudo, con 5 minutos de tolerancia.
-func VerificarFirma(payload []byte, header, secret string) error {
-	if header == "" || secret == "" {
+// Basta con que firme uno de los secretos: el del webhook de la cuenta o el de Connect (nv-95).
+// Los vacíos no cuentan.
+func VerificarFirma(payload []byte, header string, secrets ...string) error {
+	if header == "" {
 		return ErrFirma
 	}
-	if err := webhook.ValidatePayloadWithTolerance(payload, header, secret, Tolerancia); err != nil {
-		return ErrFirma
+	for _, secret := range secrets {
+		if secret != "" && webhook.ValidatePayloadWithTolerance(payload, header, secret, Tolerancia) == nil {
+			return nil
+		}
 	}
-	return nil
+	return ErrFirma
 }
 
 // mensajeStripe da el mensaje de un error de Stripe sin datos de tarjeta (solo su texto).

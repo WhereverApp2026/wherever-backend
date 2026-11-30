@@ -36,6 +36,10 @@ type CLABEs interface {
 type Config struct {
 	// WebhookSecret firma los eventos (STRIPE_WEBHOOK_SECRET); vacío = webhook 503.
 	WebhookSecret string
+	// ConnectWebhookSecret firma el webhook de Connect (STRIPE_CONNECT_WEBHOOK_SECRET, nv-95): Stripe
+	// solo manda `account.updated` de las cuentas conectadas a un endpoint de Connect, con su
+	// propio secreto. Vacío = solo se acepta la firma de WebhookSecret.
+	ConnectWebhookSecret string
 	// LinkBase es la base de los enlaces de regreso del registro en Stripe (APP_LINK_BASE).
 	LinkBase string
 }
