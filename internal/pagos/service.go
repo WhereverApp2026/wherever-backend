@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"strconv"
+	"strings"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -416,7 +417,7 @@ func (s *Service) Conectar(ctx context.Context, cl *middleware.Claims, raw strin
 		b.Cobros = &cobros
 		s.registrarGuardada(ctx, b)
 	}
-	base := s.cfg.LinkBase + "/negocios/" + b.ID.Hex() + "/cobros"
+	base := strings.TrimRight(s.cfg.LinkBase, "/") + RutaRegreso
 	url, err := s.stripe.CreateAccountLink(ctx, cobros.StripeAccountID, base+"?resultado=reintentar", base+"?resultado=listo")
 	if err != nil {
 		return ConectarResponse{}, errNoDisponible()

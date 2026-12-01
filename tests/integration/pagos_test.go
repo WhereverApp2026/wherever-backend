@@ -3,7 +3,9 @@ package integration
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -260,6 +262,11 @@ func TestPagos_ConnectSaldoYCorteSemanal(t *testing.T) {
 	require.NotNil(t, got.Cobros)
 	assert.Equal(t, negocios.CobrosPendiente, got.Cobros.Estado)
 	assert.Equal(t, pagos.ComisionPctInicial, got.Cobros.ComisionPct)
+	enlaces := env.Stripe.Calls(http.MethodPost, "/v1/account_links")
+	require.NotEmpty(t, enlaces)
+	assert.True(t, strings.HasSuffix(enlaces[0].Form.Get("return_url"), pagos.RutaRegreso+"?resultado=listo"), enlaces[0].Form.Get("return_url"))
+	assert.True(t, strings.HasSuffix(enlaces[0].Form.Get("refresh_url"), pagos.RutaRegreso+"?resultado=reintentar"))
+	assert.Equal(t, negocios.CobrosPendiente, cobrosEnMios(t, env, token, b.ID.Hex()))
 
 	// account.updated la activa. Llega por el webhook de Connect, con su propio secreto (nv-95).
 	payload, _ := pagostest.Evento("evt_cuenta_1", pagos.EventoCuenta, stripetest.AccountUpdated(got.Cobros.StripeAccountID, true))
@@ -268,6 +275,7 @@ func TestPagos_ConnectSaldoYCorteSemanal(t *testing.T) {
 	got, err = negocios.NewRepository(env.Mongo.DB()).FindByID(context.Background(), b.ID)
 	require.NoError(t, err)
 	assert.Equal(t, negocios.CobrosActivo, got.Cobros.Estado)
+	assert.Equal(t, negocios.CobrosActivo, cobrosEnMios(t, env, token, b.ID.Hex()), "la app lo lee de Mis negocios (nv-98)")
 
 	// La CLABE se registra como cuenta externa (sin guardarla completa).
 	externa, err := env.Pagos.RegistrarCuenta(context.Background(), got, "002010077777777771", "Fonda SA")
@@ -448,4 +456,41 @@ func TestPagos_CobrosDelNegocio(t *testing.T) {
 	// Negocio de otro dueño = 404.
 	resp := sendJSON(t, env.App(), http.MethodGet, "/api/v1/negocios/"+otro.ID.Hex()+"/cobros", nil, token)
 	requireStatus(t, resp, http.StatusNotFound)
+}
+
+// cobrosEnMios lee `cobros.estado` del negocio en `GET /negocios/mios` (nv-98).
+func cobrosEnMios(t *testing.T, env *authtest.Env, token, id string) string {
+	t.Helper()
+	resp := sendJSON(t, env.App(), http.MethodGet, "/api/v1/negocios/mios", nil, token)
+	requireStatus(t, resp, http.StatusOK)
+	items, ok := decode(t, resp)["items"].([]any)
+	require.True(t, ok)
+	for _, it := range items {
+		n, ok := it.(map[string]any)
+		require.True(t, ok)
+		if n["id"] == id {
+			c, ok := n["cobros"].(map[string]any)
+			require.True(t, ok, "cobros: %v", n["cobros"])
+			_, conCuenta := c["stripe_account_id"]
+			assert.False(t, conCuenta, "nunca el id de la cuenta de Stripe")
+			s, _ := c["estado"].(string)
+			return s
+		}
+	}
+	t.Fatalf("el negocio %s no está en Mis negocios", id)
+	return ""
+}
+
+// La página de regreso del registro de Stripe es pública y no lleva datos (nv-98).
+func TestPagos_PaginaRegresoDeStripe(t *testing.T) {
+	env := authEnv(t)
+	for resultado, texto := range map[string]string{"listo": "¡Listo!", "reintentar": "El enlace venció", "otro": "El enlace venció"} {
+		resp := sendJSON(t, env.App(), http.MethodGet, pagos.RutaRegreso+"?resultado="+resultado, nil, "")
+		requireStatus(t, resp, http.StatusOK)
+		assert.Contains(t, resp.Header.Get("Content-Type"), "text/html")
+		assert.Equal(t, "no-store", resp.Header.Get("Cache-Control"))
+		body, err := io.ReadAll(resp.Body)
+		require.NoError(t, err)
+		assert.Contains(t, string(body), texto, resultado)
+	}
 }
