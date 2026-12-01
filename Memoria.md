@@ -1092,3 +1092,9 @@
 - Decisión: `plan_id` va si quien mira puede abrir el plan con las reglas de `GET /planes/{id}`: es la autora o el dueño, el plan es `publico` sin bloqueo con su dueño, es `amigos` y son amistad aceptada, o está confirmada en su grupo. Porqué: un id que lleva a un 404 no sirve y deja ver que el momento venía de un plan privado.
 - Decisión: plan borrado o error de lectura = sin `plan_id` (no tumba el feed). Dentro de una página la respuesta se recuerda por plan. Sin rutas, índices ni formas nuevas.
 - A evitar: si cambian las reglas de lectura de `planes.Service.Get`, cambia también `planAbierto` en `internal/postales/momentos.go`.
+
+## NV-98 — Estado de cobros y regreso del registro de Stripe (2026-12-01)
+- Estado: rama `nv-98-cobros-estado-regreso`. Hallazgos al revisar Stripe en la app: 57_NegCobros lee `cobros.estado` de `GET /negocios/mios`, pero ninguna respuesta lo traía, así que «Conectar cobros» salía siempre (Cafe Madero ya estaba `activo`). Y el registro de Stripe regresaba a `{APP_LINK_BASE}/negocios/{id}/cobros?resultado=…`, que en el servidor daba 404. Spec en Borrador con evidencia.
+- Decisión: `cobros{estado}` en la respuesta del negocio del alta (null si nunca se conectaron), nunca `stripe_account_id`. `return_url`/`refresh_url` = `GET /api/v1/cobros/regreso?resultado=listo|reintentar`, página HTML pública sin datos ni estilos (la CSP global es `default-src 'none'`). Porqué bajo `/api/v1`: los módulos solo registran rutas ahí y la app no tiene App Links.
+- A evitar: una URL que se le da a Stripe o a un correo debe tener una ruta que la atienda; pruébala contra el servidor (`curl`), no solo en el doble.
+- Pendiente (app): pantalla de pago del anticipo (`POST /reservas/{id}/pago` + PaymentSheet + `GET /pagos/{id}/estado`). Sin ella, toda reserva con anticipo queda `bloqueada` y expira.

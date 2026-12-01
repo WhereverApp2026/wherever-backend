@@ -140,10 +140,25 @@ type NegocioResponse struct {
 	// ReservasConfig es la configuración guardada de «Horas y cupo» (nv-96), null si aún no se
 	// guarda: `PUT /negocios/{id}/reservas-config` pide el objeto completo y el dueño la lee aquí.
 	ReservasConfig *negocios.ReservasConfig `json:"reservas_config"`
+	// Cobros es el estado de Stripe (nv-98): `pendiente` o `activo`; null si nunca se conectaron.
+	// Nunca lleva el id de la cuenta de Stripe.
+	Cobros *CobrosResponse `json:"cobros"`
 	DatosNegocio
 	Version         int       `json:"version"`
 	CreadoEn        time.Time `json:"creado_en"`
 	RequiereRefresh bool      `json:"requiere_refresh,omitempty"`
+}
+
+// CobrosResponse es lo que el dueño ve de sus cobros.
+type CobrosResponse struct {
+	Estado string `json:"estado"`
+}
+
+func cobrosDe(c *negocios.Cobros) *CobrosResponse {
+	if c == nil {
+		return nil
+	}
+	return &CobrosResponse{Estado: c.Estado}
 }
 
 // ColaItem es una fila de la cola del administrador: datos públicos y banderas, nada sensible.
@@ -226,7 +241,7 @@ func negocioResponse(b negocios.Business) NegocioResponse {
 		ID: b.ID.Hex(), Nombre: b.Name, Categoria: b.Category, Descripcion: b.Description,
 		Horarios: nonNil(b.Schedules), Fotos: fotosResponse(b.Photos), NivelPrecio: b.PriceLevel, PrecioPromedio: b.AveragePrice,
 		Servicios: nonNil(b.Services), OpcionesDieta: nonNil(b.DietOptions), Alergenos: nonNil(b.Allergens), Accesibilidad: b.Accessibility,
-		Estado: b.State, PasoAlta: b.Step, Documentos: b.Documentos, CuentaDeposito: b.CuentaDeposito, Verificado: b.Verified, ReservasConfig: b.ReservasConfig,
+		Estado: b.State, PasoAlta: b.Step, Documentos: b.Documentos, CuentaDeposito: b.CuentaDeposito, Verificado: b.Verified, ReservasConfig: b.ReservasConfig, Cobros: cobrosDe(b.Cobros),
 		Version: b.Version, CreadoEn: b.CreatedAt.UTC(), DatosNegocio: DatosDe(b),
 		Revision: RevisionResponse{EnviadoEn: b.Revision.EnviadoEn, RevisadoEn: b.Revision.RevisadoEn, MotivoRechazo: b.Revision.MotivoRechazo},
 	}

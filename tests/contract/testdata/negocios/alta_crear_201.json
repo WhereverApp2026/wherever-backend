@@ -8,6 +8,7 @@
     },
     "alergenos": [],
     "categoria": "string",
+    "cobros": "null",
     "creado_en": "string",
     "descripcion": "string",
     "documentos": {

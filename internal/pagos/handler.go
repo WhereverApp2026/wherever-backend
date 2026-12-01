@@ -67,6 +67,35 @@ func (h *Handler) Routes(v1 fiber.Router, limiter *middleware.Limiter) {
 	v1.Get("/negocios/:id/saldo", with(dueno, h.saldo)...)
 	v1.Get("/negocios/:id/liquidaciones", with(dueno, h.liquidaciones)...)
 	v1.Get("/negocios/:id/cobros", with(dueno, h.cobros)...)
+	v1.Get("/cobros/regreso", regreso)
+}
+
+// RutaRegreso es la ruta completa de la página de regreso, para armar las URL de Stripe.
+const RutaRegreso = "/api/v1/cobros/regreso"
+
+// Páginas a donde regresa el registro de Stripe (nv-98). Sin datos del negocio ni estilos: la
+// CSP global es `default-src 'none'`.
+const (
+	paginaListo = `<!doctype html><html lang="es"><head><meta charset="utf-8">` +
+		`<meta name="viewport" content="width=device-width, initial-scale=1"><title>Wherever</title></head>` +
+		`<body><h1>¡Listo!</h1><p>Terminaste el registro de cobros. Vuelve a la app de Wherever: ` +
+		`en unos minutos tus cobros aparecerán activos.</p></body></html>`
+	paginaReintentar = `<!doctype html><html lang="es"><head><meta charset="utf-8">` +
+		`<meta name="viewport" content="width=device-width, initial-scale=1"><title>Wherever</title></head>` +
+		`<body><h1>El enlace venció</h1><p>Vuelve a la app de Wherever y toca «Conectar cobros» otra vez ` +
+		`para seguir con tu registro.</p></body></html>`
+)
+
+// regreso es la página pública de `return_url` (`?resultado=listo`) y `refresh_url` del
+// registro de Stripe; cualquier otro valor muestra la de reintentar.
+func regreso(c *fiber.Ctx) error {
+	page := paginaReintentar
+	if c.Query("resultado") == "listo" {
+		page = paginaListo
+	}
+	c.Set(fiber.HeaderCacheControl, "no-store")
+	c.Set(fiber.HeaderContentType, fiber.MIMETextHTMLCharsetUTF8)
+	return c.Status(fiber.StatusOK).SendString(page)
 }
 
 func claims(c *fiber.Ctx) *middleware.Claims {
