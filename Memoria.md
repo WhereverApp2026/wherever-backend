@@ -1086,3 +1086,9 @@
 - A evitar: una ruta `PUT` completa necesita su lectura para el mismo actor; revisar que exista antes de cerrar una spec de edición.
 - Prueba en el servidor (2026-12-01): con el webhook de Connect (nv-95) Cafe Madero pasó a `cobros: activo`; anticipo de $100, reserva `W6N8PG` de QA B y pago con `pm_card_visa`: Stripe `succeeded`, el webhook dejó el pago `aprobado` y aparece en `GET /negocios/{id}/cobros` (neto $90). La reserva queda `pendiente` porque Cafe Madero confirma a mano.
 
+
+## NV-97 — `plan_id` de los momentos para quien puede abrir el plan (2026-12-01)
+- Estado: rama `nv-97-plan-id-momentos`. Antes `plan_id` solo lo veía la autora; la app no podía abrir el plan desde el momento de otra persona (29_PlanAmigo, 14_MeApunto). Spec en Borrador con evidencia.
+- Decisión: `plan_id` va si quien mira puede abrir el plan con las reglas de `GET /planes/{id}`: es la autora o el dueño, el plan es `publico` sin bloqueo con su dueño, es `amigos` y son amistad aceptada, o está confirmada en su grupo. Porqué: un id que lleva a un 404 no sirve y deja ver que el momento venía de un plan privado.
+- Decisión: plan borrado o error de lectura = sin `plan_id` (no tumba el feed). Dentro de una página la respuesta se recuerda por plan. Sin rutas, índices ni formas nuevas.
+- A evitar: si cambian las reglas de lectura de `planes.Service.Get`, cambia también `planAbierto` en `internal/postales/momentos.go`.

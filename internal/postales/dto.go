@@ -128,7 +128,7 @@ type PostalCorta struct {
 	Texto     string `json:"texto"`
 }
 
-// MomentoResponse es un momento. `plan_id` solo lo ve el autor.
+// MomentoResponse es un momento. `plan_id` solo va si quien mira puede abrir el plan (nv-97).
 type MomentoResponse struct {
 	ID              string      `json:"id"`
 	Autor           AutorView   `json:"autor"`

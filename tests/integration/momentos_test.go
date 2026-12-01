@@ -8,8 +8,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.mongodb.org/mongo-driver/v2/bson"
 
+	"github.com/WhereverApp2026/wherever-backend/internal/grupos"
 	"github.com/WhereverApp2026/wherever-backend/internal/moderacion"
 	"github.com/WhereverApp2026/wherever-backend/internal/notificaciones"
+	"github.com/WhereverApp2026/wherever-backend/internal/planes"
 	"github.com/WhereverApp2026/wherever-backend/internal/postales"
 	"github.com/WhereverApp2026/wherever-backend/internal/testutil/reservastest"
 )
@@ -113,4 +115,47 @@ func TestMomentos_Limite30PorHora(t *testing.T) {
 	pcall(t, s.app, http.MethodPost, momentosPath, map[string]any{"postal_id": bson.NewObjectID().Hex(), "visibilidad": "amigos"}, yo.token, http.StatusTooManyRequests)
 	otro := seedAmigo(t, s.env, "limite-otro").token
 	pcall(t, s.app, http.MethodPost, momentosPath, map[string]any{"postal_id": bson.NewObjectID().Hex(), "visibilidad": "amigos"}, otro, http.StatusNotFound)
+}
+
+// El plan_id del momento solo va a quien puede abrir el plan (nv-97).
+func TestMomentos_PlanIDSegunElPlan(t *testing.T) {
+	s := nuevoPostales(t)
+	yo, amiga, grupal, extrano := seedAmigo(t, s.env, "plan-momento"), seedAmigo(t, s.env, "plan-amiga"), seedAmigo(t, s.env, "plan-grupal"), seedAmigo(t, s.env, "plan-ext")
+	befriend(t, s.env, yo, amiga)
+	befriend(t, s.env, yo, grupal)
+	plan := planPasado(t, s, yo)
+	grupoCon(t, s, plan, yo, grupal, grupos.StatusConfirmed)
+	body := cuerpoPostal(fotoPublicada(t, s, yo), postales.VisPublica)
+	body["plan_id"] = plan
+	m := pcall(t, s.app, http.MethodPost, momentosPath, map[string]any{"postal_id": crearPostal(t, s, yo, body), "visibilidad": "publica"}, yo.token, http.StatusCreated)
+	ruta := momentosPath + "/" + str(t, m["id"])
+	assert.Equal(t, plan, m["plan_id"], "la autora siempre lo ve")
+
+	// Plan privado: solo la autora y quien está confirmada en el grupo.
+	assert.Equal(t, plan, pcall(t, s.app, http.MethodGet, ruta, nil, grupal.token, http.StatusOK)["plan_id"])
+	feed := list(t, pcall(t, s.app, http.MethodGet, momentosPath+"/feed", nil, grupal.token, http.StatusOK)["items"])
+	require.Len(t, feed, 1)
+	assert.Equal(t, plan, obj(t, feed[0])["plan_id"])
+	assert.Nil(t, pcall(t, s.app, http.MethodGet, ruta, nil, amiga.token, http.StatusOK)["plan_id"])
+	feed = list(t, pcall(t, s.app, http.MethodGet, momentosPath+"/feed", nil, amiga.token, http.StatusOK)["items"])
+	require.Len(t, feed, 1)
+	assert.Nil(t, obj(t, feed[0])["plan_id"])
+	assert.Nil(t, pcall(t, s.app, http.MethodGet, ruta, nil, extrano.token, http.StatusOK)["plan_id"])
+	assert.Nil(t, pcall(t, s.app, http.MethodGet, ruta, nil, "", http.StatusOK)["plan_id"])
+
+	// Plan `amigos`: también sus amistades aceptadas, no quien no lo es.
+	setDoc(t, s.env, planes.Collection, oidDe(t, plan), bson.D{{Key: "visibilidad", Value: planes.VisibilityFriends}})
+	assert.Equal(t, plan, pcall(t, s.app, http.MethodGet, ruta, nil, amiga.token, http.StatusOK)["plan_id"])
+	assert.Nil(t, pcall(t, s.app, http.MethodGet, ruta, nil, extrano.token, http.StatusOK)["plan_id"])
+	assert.Nil(t, pcall(t, s.app, http.MethodGet, ruta, nil, "", http.StatusOK)["plan_id"])
+
+	// Plan `publico`: cualquiera, con o sin sesión.
+	setDoc(t, s.env, planes.Collection, oidDe(t, plan), bson.D{{Key: "visibilidad", Value: planes.VisibilityPublic}})
+	assert.Equal(t, plan, pcall(t, s.app, http.MethodGet, ruta, nil, extrano.token, http.StatusOK)["plan_id"])
+	assert.Equal(t, plan, pcall(t, s.app, http.MethodGet, ruta, nil, "", http.StatusOK)["plan_id"])
+
+	// Plan borrado: nadie más que la autora.
+	setDoc(t, s.env, planes.Collection, oidDe(t, plan), bson.D{{Key: "estado", Value: planes.StatusDeleted}})
+	assert.Nil(t, pcall(t, s.app, http.MethodGet, ruta, nil, extrano.token, http.StatusOK)["plan_id"])
+	assert.Equal(t, plan, pcall(t, s.app, http.MethodGet, ruta, nil, yo.token, http.StatusOK)["plan_id"])
 }
