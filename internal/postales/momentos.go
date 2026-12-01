@@ -14,6 +14,7 @@ import (
 	"github.com/WhereverApp2026/wherever-backend/internal/moderacion"
 	"github.com/WhereverApp2026/wherever-backend/internal/negocios"
 	"github.com/WhereverApp2026/wherever-backend/internal/notificaciones"
+	"github.com/WhereverApp2026/wherever-backend/internal/planes"
 	"github.com/WhereverApp2026/wherever-backend/internal/shared/apperr"
 	"github.com/WhereverApp2026/wherever-backend/internal/shared/pagination"
 )
@@ -78,7 +79,48 @@ func idsHex(ids []bson.ObjectID) []string {
 	return out
 }
 
-func respuestaMomento(m Momento, p Postal, autor AutorView, propio bool) MomentoResponse {
+// planAbierto dice si quien mira puede abrir el plan del momento, con las reglas de
+// GET /planes/{id} (nv-97): es su autor o el dueño del plan, el plan es `publico` sin bloqueo con
+// su dueño, es `amigos` y son amistad aceptada, o está confirmado en su grupo. Un plan borrado o
+// un error de lectura lo ocultan.
+func (s *Service) planAbierto(ctx context.Context, viewer *bson.ObjectID, m Momento) bool {
+	if m.PlanID == nil {
+		return false
+	}
+	if viewer != nil && *viewer == m.AutorID {
+		return true
+	}
+	p, err := s.Planes.FindActive(ctx, *m.PlanID)
+	if err != nil {
+		return false
+	}
+	if viewer == nil {
+		return p.Public()
+	}
+	if p.OwnerID == *viewer || s.planDeAmistad(ctx, *viewer, p) {
+		return true
+	}
+	_, err = s.planVisible(ctx, *viewer, *m.PlanID)
+	return err == nil
+}
+
+// planDeAmistad: `publico` sin bloqueo con el dueño, o `amigos` con amistad aceptada.
+func (s *Service) planDeAmistad(ctx context.Context, viewer bson.ObjectID, p planes.Plan) bool {
+	if !p.SharedWithFriends() {
+		return false
+	}
+	status, _, err := s.Amigos.Relation(ctx, viewer, p.OwnerID)
+	if err != nil {
+		return false
+	}
+	if p.Public() {
+		return status != amistades.StatusBlocked
+	}
+	return status == amistades.StatusAccepted
+}
+
+// respuestaMomento arma la respuesta; `plan_id` solo va si quien mira puede abrir el plan.
+func respuestaMomento(m Momento, p Postal, autor AutorView, propio, verPlan bool) MomentoResponse {
 	out := MomentoResponse{
 		ID: m.ID.Hex(), Autor: autor, NegocioID: hexPtr(m.NegocioID), Texto: m.Texto, Visibilidad: m.Visibilidad, Estado: m.Estado,
 		Etiquetados: idsHex(m.Etiquetados), ReaccionesTotal: m.ReaccionesTotal, ComentariosTotal: m.ComentariosTotal, Destacado: m.Destacado, Agradecido: m.Agradecido,
@@ -88,7 +130,7 @@ func respuestaMomento(m Momento, p Postal, autor AutorView, propio bool) Momento
 	if p.Estado == EstadoLista {
 		out.Postal.ImagenURL = p.ImagenURL
 	}
-	if propio {
+	if verPlan {
 		out.PlanID = hexPtr(m.PlanID)
 	}
 	return out
@@ -164,7 +206,7 @@ func (s *Service) PublicarMomento(ctx context.Context, cl *middleware.Claims, re
 	s.avisarEtiquetados(ctx, m, nil)
 	s.Log.InfoContext(ctx, "momento publicado", slog.String("evento", "momento_publicado"), slog.String("id", m.ID.Hex()),
 		slog.String("visibilidad", m.Visibilidad), slog.String("estado", m.Estado))
-	return respuestaMomento(m, p, AutorView{ID: me.Hex()}, true), nil
+	return respuestaMomento(m, p, AutorView{ID: me.Hex()}, true, true), nil
 }
 
 // Feed son los momentos de los amigos aceptados con cuenta activa, del más nuevo al más viejo.
@@ -221,15 +263,29 @@ func (s *Service) paginaMomentos(ctx context.Context, rows []Momento, limite int
 		return vacio, errStore()
 	}
 	items := make([]MomentoResponse, 0, len(rows))
+	abiertos := map[bson.ObjectID]bool{}
 	for _, m := range rows {
 		p, ok := ps[m.PostalID]
 		autor, activo := autores[m.AutorID]
 		if !ok || !activo || p.Estado != EstadoLista {
 			continue
 		}
-		items = append(items, respuestaMomento(m, p, autor, m.AutorID == me))
+		items = append(items, respuestaMomento(m, p, autor, m.AutorID == me, s.planDePagina(ctx, &me, m, abiertos)))
 	}
 	return pagination.NewPageResult(items, next, limite), nil
+}
+
+// planDePagina es planAbierto recordando la respuesta por plan dentro de una página.
+func (s *Service) planDePagina(ctx context.Context, viewer *bson.ObjectID, m Momento, abiertos map[bson.ObjectID]bool) bool {
+	if m.PlanID == nil || m.AutorID == *viewer {
+		return s.planAbierto(ctx, viewer, m)
+	}
+	ok, visto := abiertos[*m.PlanID]
+	if !visto {
+		ok = s.planAbierto(ctx, viewer, m)
+		abiertos[*m.PlanID] = ok
+	}
+	return ok
 }
 
 // momentoVisible trae el momento y su postal si quien mira puede verlos; si no, 404.
@@ -277,7 +333,7 @@ func (s *Service) Momento(ctx context.Context, cl *middleware.Claims, raw string
 	if !ok {
 		autor = AutorView{ID: m.AutorID.Hex()}
 	}
-	return respuestaMomento(m, p, autor, rel.Dueno), nil
+	return respuestaMomento(m, p, autor, rel.Dueno, s.planAbierto(ctx, viewer, m)), nil
 }
 
 // Visible es el permiso de nv-83 para reaccionar y comentar: las reglas de GET /momentos/{id}
@@ -384,7 +440,7 @@ func (s *Service) EditarMomento(ctx context.Context, cl *middleware.Claims, raw 
 		s.encolar(ctx, TipoColaMomento, m.ID, me, nuevo.Texto, res)
 	}
 	s.avisarEtiquetados(ctx, out, m.Etiquetados)
-	return respuestaMomento(out, p, AutorView{ID: me.Hex()}, true), nil
+	return respuestaMomento(out, p, AutorView{ID: me.Hex()}, true, true), nil
 }
 
 // BorrarMomento borra el momento con If-Match; la postal se queda.
@@ -528,5 +584,5 @@ func (s *Service) MarcarMomento(ctx context.Context, cl *middleware.Claims, raw,
 	}
 	autor := autores[m.AutorID]
 	autor.ID = m.AutorID.Hex()
-	return respuestaMomento(m, p, autor, false), nil
+	return respuestaMomento(m, p, autor, false, s.planAbierto(ctx, quien(cl), m)), nil
 }
