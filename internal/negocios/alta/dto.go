@@ -117,30 +117,33 @@ type RevisionResponse struct {
 // NegocioResponse es el negocio como lo ve su dueño durante el alta. Nunca lleva datos del
 // expediente: solo banderas y la CLABE enmascarada.
 type NegocioResponse struct {
-	ID              string                  `json:"id"`
-	Nombre          string                  `json:"nombre"`
-	Categoria       string                  `json:"categoria"`
-	Descripcion     string                  `json:"descripcion"`
-	Direccion       *negocios.Direccion     `json:"direccion,omitempty"`
-	Ubicacion       *Ubicacion              `json:"ubicacion,omitempty"`
-	Horarios        []negocios.Horario      `json:"horarios"`
-	Fotos           []FotoResponse          `json:"fotos"`
-	NivelPrecio     int                     `json:"nivel_precio"`
-	PrecioPromedio  int                     `json:"precio_promedio"`
-	Servicios       []string                `json:"servicios"`
-	OpcionesDieta   []string                `json:"opciones_dieta"`
-	Alergenos       []string                `json:"alergenos"`
-	Accesibilidad   negocios.Accesibilidad  `json:"accesibilidad"`
-	Estado          string                  `json:"estado"`
-	PasoAlta        int                     `json:"paso_alta"`
-	Revision        RevisionResponse        `json:"revision"`
-	Documentos      negocios.Documentos     `json:"documentos"`
-	CuentaDeposito  *negocios.CuentaMascara `json:"cuenta_deposito,omitempty"`
-	Verificado      bool                    `json:"verificado"`
+	ID             string                  `json:"id"`
+	Nombre         string                  `json:"nombre"`
+	Categoria      string                  `json:"categoria"`
+	Descripcion    string                  `json:"descripcion"`
+	Direccion      *negocios.Direccion     `json:"direccion,omitempty"`
+	Ubicacion      *Ubicacion              `json:"ubicacion,omitempty"`
+	Horarios       []negocios.Horario      `json:"horarios"`
+	Fotos          []FotoResponse          `json:"fotos"`
+	NivelPrecio    int                     `json:"nivel_precio"`
+	PrecioPromedio int                     `json:"precio_promedio"`
+	Servicios      []string                `json:"servicios"`
+	OpcionesDieta  []string                `json:"opciones_dieta"`
+	Alergenos      []string                `json:"alergenos"`
+	Accesibilidad  negocios.Accesibilidad  `json:"accesibilidad"`
+	Estado         string                  `json:"estado"`
+	PasoAlta       int                     `json:"paso_alta"`
+	Revision       RevisionResponse        `json:"revision"`
+	Documentos     negocios.Documentos     `json:"documentos"`
+	CuentaDeposito *negocios.CuentaMascara `json:"cuenta_deposito,omitempty"`
+	Verificado     bool                    `json:"verificado"`
+	// ReservasConfig es la configuración guardada de «Horas y cupo» (nv-96), null si aún no se
+	// guarda: `PUT /negocios/{id}/reservas-config` pide el objeto completo y el dueño la lee aquí.
+	ReservasConfig *negocios.ReservasConfig `json:"reservas_config"`
 	DatosNegocio
-	Version         int                     `json:"version"`
-	CreadoEn        time.Time               `json:"creado_en"`
-	RequiereRefresh bool                    `json:"requiere_refresh,omitempty"`
+	Version         int       `json:"version"`
+	CreadoEn        time.Time `json:"creado_en"`
+	RequiereRefresh bool      `json:"requiere_refresh,omitempty"`
 }
 
 // ColaItem es una fila de la cola del administrador: datos públicos y banderas, nada sensible.
@@ -223,7 +226,7 @@ func negocioResponse(b negocios.Business) NegocioResponse {
 		ID: b.ID.Hex(), Nombre: b.Name, Categoria: b.Category, Descripcion: b.Description,
 		Horarios: nonNil(b.Schedules), Fotos: fotosResponse(b.Photos), NivelPrecio: b.PriceLevel, PrecioPromedio: b.AveragePrice,
 		Servicios: nonNil(b.Services), OpcionesDieta: nonNil(b.DietOptions), Alergenos: nonNil(b.Allergens), Accesibilidad: b.Accessibility,
-		Estado: b.State, PasoAlta: b.Step, Documentos: b.Documentos, CuentaDeposito: b.CuentaDeposito, Verificado: b.Verified,
+		Estado: b.State, PasoAlta: b.Step, Documentos: b.Documentos, CuentaDeposito: b.CuentaDeposito, Verificado: b.Verified, ReservasConfig: b.ReservasConfig,
 		Version: b.Version, CreadoEn: b.CreatedAt.UTC(), DatosNegocio: DatosDe(b),
 		Revision: RevisionResponse{EnviadoEn: b.Revision.EnviadoEn, RevisadoEn: b.Revision.RevisadoEn, MotivoRechazo: b.Revision.MotivoRechazo},
 	}

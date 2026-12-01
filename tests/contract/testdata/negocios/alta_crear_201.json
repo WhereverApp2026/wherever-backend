@@ -24,6 +24,7 @@
     "paso_alta": "number",
     "precio_promedio": "number",
     "requiere_refresh": "bool",
+    "reservas_config": "null",
     "revision": {},
     "servicios": [],
     "verificado": "bool",
