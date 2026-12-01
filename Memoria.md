@@ -1080,3 +1080,9 @@
 - Operación: en Stripe (modo prueba) un segundo endpoint con «escuchar eventos de cuentas conectadas» y `account.updated` hacia la misma URL; su secreto va directo a SSM sin imprimirse.
 - A evitar: probar Connect solo con el doble de Stripe no revela este hueco: el doble firma todo con un secreto. Al dar de alta webhooks, revisa los eventos de cuentas conectadas.
 
+## NV-96 — Configuración de reservas en «Mis negocios» (2026-12-01)
+- Estado: rama `nv-96-mios-reservas-config` (issue #164). `NegocioResponse` lleva `reservas_config` (null si no se ha guardado), así que `GET /negocios/mios` la devuelve. Spec en Borrador con evidencia.
+- Porqué: `PUT /negocios/{id}/reservas-config` pide el objeto completo y el dueño no tenía cómo leerlo; la app mandaba valores por defecto y borraba la configuración guardada.
+- A evitar: una ruta `PUT` completa necesita su lectura para el mismo actor; revisar que exista antes de cerrar una spec de edición.
+- Prueba en el servidor (2026-12-01): con el webhook de Connect (nv-95) Cafe Madero pasó a `cobros: activo`; anticipo de $100, reserva `W6N8PG` de QA B y pago con `pm_card_visa`: Stripe `succeeded`, el webhook dejó el pago `aprobado` y aparece en `GET /negocios/{id}/cobros` (neto $90). La reserva queda `pendiente` porque Cafe Madero confirma a mano.
+

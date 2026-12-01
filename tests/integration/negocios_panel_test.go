@@ -240,6 +240,18 @@ func TestNegociosPanel_ReservasConfigYQR(t *testing.T) {
 	b := env.AltaAprobada(t, u, "Reservas Local")
 	token := merchantToken(t, u.ID, "jti-reservas")
 	path := "/api/v1/negocios/" + b.ID + "/reservas-config"
+	mios := func() map[string]any {
+		resp := sendJSON(t, app, http.MethodGet, "/api/v1/negocios/mios", nil, token)
+		requireStatus(t, resp, http.StatusOK)
+		items, ok := decode(t, resp)["items"].([]any)
+		require.True(t, ok)
+		require.Len(t, items, 1)
+		return obj(t, items[0])
+	}
+	// nv-96: sin configuración guardada, `reservas_config` llega en null.
+	got, ok := mios()["reservas_config"]
+	require.True(t, ok, "el campo siempre va en la respuesta")
+	assert.Nil(t, got)
 	cfg := map[string]any{"acepta_reservas": true, "capacidad_por_horario": 30, "duracion_turno_min": 60,
 		"anticipo": map[string]any{"tipo": "fijo", "valor": 0}, "politica_cancelacion": "flexible", "confirmacion": "manual", "permite_cambios": false}
 
@@ -248,6 +260,11 @@ func TestNegociosPanel_ReservasConfigYQR(t *testing.T) {
 	body := decode(t, resp)
 	assert.Equal(t, float64(30), obj(t, body["reservas_config"])["capacidad_por_horario"])
 	version := versionDe(t, body)
+	// nv-96: el dueño la lee completa en /negocios/mios para volver a mandarla sin perder nada.
+	guardada := obj(t, mios()["reservas_config"])
+	assert.Equal(t, float64(30), guardada["capacidad_por_horario"])
+	assert.Equal(t, "manual", guardada["confirmacion"])
+	assert.Equal(t, false, guardada["permite_cambios"])
 
 	oid, err := bson.ObjectIDFromHex(b.ID)
 	require.NoError(t, err)
