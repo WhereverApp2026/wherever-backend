@@ -241,3 +241,18 @@ func TestUsuariosSecurity_InjectionInQueryAndEmailIsHarmless(t *testing.T) {
 	assert.Equal(t, http.StatusOK, q.status)
 	assert.Equal(t, "[]", strings.TrimSpace(q.body), "el texto se busca literal, no como regex")
 }
+
+// La página del enlace de exportación (nv-99) no devuelve nada de la URL y su CSP solo deja
+// correr su propio script (por hash) y el fetch al mismo origen: sin unsafe-inline ni otros
+// orígenes, y sin marcos.
+func TestUsuariosSecurity_PaginaDeExportacionCSP(t *testing.T) {
+	env := authEnv(t)
+	r := send(t, env.App(), http.MethodGet, mailer.ExportPagePath+"?token=NO-VUELVE-EN-LA-PAGINA", nil, "")
+	require.Equal(t, http.StatusOK, r.status)
+	assert.NotContains(t, r.body, "NO-VUELVE-EN-LA-PAGINA")
+	csp := r.headers.Get("Content-Security-Policy")
+	assert.Regexp(t, `^default-src 'none'; script-src 'sha256-[A-Za-z0-9+/]{43}='; style-src 'sha256-[A-Za-z0-9+/]{43}='; `+
+		`connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'$`, csp)
+	assert.Equal(t, "DENY", r.headers.Get("X-Frame-Options"))
+	assert.Equal(t, "nosniff", r.headers.Get("X-Content-Type-Options"))
+}

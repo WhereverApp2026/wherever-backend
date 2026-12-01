@@ -64,7 +64,7 @@ Mapa a [OWASP ASVS 4.0 nivel 2](asvs-l2-checklist.md) (capítulos V1–V14) y al
 | Denegar por defecto, roles `consumidor/comerciante/administrador`, dueño validado en el service, sin ids ajenos en `/yo` | `middleware/roles.go`, services | V4 | A01 |
 | Validación en la frontera, DTOs, `version` + `If-Match` en escrituras, cursores firmados | `internal/shared`, handlers | V5, V11, V13 | A03, A04 |
 | Cifrado AES de campos sensibles con dato asociado (no se puede copiar entre cuentas); teléfono como HMAC-SHA-256 | `internal/platform/cifrado`, `internal/usuarios/cifrado.go`, `internal/negocios/expediente` | V6, V8 | A02 |
-| Cabeceras, CSP `default-src 'none'`, HSTS, CORS de 1 origen; sin compresión en rutas con tokens (BREACH) | `middleware/security_headers.go`, `cors.go`, `compress.go` | V9, V14 | A05 |
+| Cabeceras, CSP `default-src 'none'` (la página de exportación, nv-99, solo suma su script y su estilo por hash y `connect-src 'self'`: `PageCSP`), HSTS, CORS de 1 origen; sin compresión en rutas con tokens (BREACH) | `middleware/security_headers.go`, `cors.go`, `compress.go` | V9, V14 | A05 |
 | Rate limit antes de auth, 429 uniforme, límites por recurso sensible (CLABE, RFC, cupones) | `middleware/ratelimit.go`, `docs/rate-limit-matrix.md` | V11 | A04, A07 |
 | Imágenes: validación de tipo y tamaño, moderación con Rekognition | `internal/imagenes`, `internal/moderacion` | V12 | A04 |
 | Errores uniformes sin trazas en prod; logs sin secretos, correos ni credenciales de URI | `middleware/errors.go`, `internal/platform/logger` | V7 | A09 |

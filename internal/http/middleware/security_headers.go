@@ -1,7 +1,12 @@
 // Package middleware contiene las etapas del pipeline fijo (constitución §4).
 package middleware
 
-import "github.com/gofiber/fiber/v2"
+import (
+	"crypto/sha256"
+	"encoding/base64"
+
+	"github.com/gofiber/fiber/v2"
+)
 
 const (
 	cspStrict = "default-src 'none'; frame-ancestors 'none'"
@@ -41,4 +46,17 @@ func cspFor(isDev bool, path string) string {
 		}
 	}
 	return cspStrict
+}
+
+// PageCSP es la política de una página propia del servidor con su script y su estilo embebidos
+// (nv-99): solo esos dos, por el hash de su contenido exacto, `fetch` al mismo origen y nada
+// más. Sin `unsafe-inline` ni CDN. El handler de la página la pone sobre la estricta.
+func PageCSP(script, style string) string {
+	return "default-src 'none'; script-src " + cspHash(script) + "; style-src " + cspHash(style) +
+		"; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+}
+
+func cspHash(content string) string {
+	sum := sha256.Sum256([]byte(content))
+	return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
 }
