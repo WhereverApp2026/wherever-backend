@@ -16,6 +16,7 @@ import (
 
 	"github.com/WhereverApp2026/wherever-backend/internal/cupones"
 	"github.com/WhereverApp2026/wherever-backend/internal/http/middleware"
+	"github.com/WhereverApp2026/wherever-backend/internal/ia"
 	"github.com/WhereverApp2026/wherever-backend/internal/negocios"
 	"github.com/WhereverApp2026/wherever-backend/internal/testutil/authtest"
 	"github.com/WhereverApp2026/wherever-backend/internal/testutil/reservastest"
@@ -495,6 +496,15 @@ func TestCupones_SugerirTitulo(t *testing.T) {
 	requireStatus(t, resp, http.StatusOK)
 	assert.Equal(t, "2x1 en cafés de olla", decode(t, resp)["titulo"])
 	requireStatus(t, sendJSON(t, app, http.MethodPost, cuponesDe(b)+"/sugerir-titulo", map[string]any{"tipo": "porcentaje"}, token), http.StatusUnprocessableEntity)
+
+	// Una falla del proveedor (p. ej. el 400 de Gemini de nv-100) da el título de plantilla.
+	env.IA.Fallar(fmt.Errorf("%w: HTTP 400 INVALID_ARGUMENT", ia.ErrProveedor))
+	resp = sendJSON(t, app, http.MethodPost, cuponesDe(b)+"/sugerir-titulo", map[string]any{"tipo": "porcentaje", "valor": 20}, token)
+	requireStatus(t, resp, http.StatusOK)
+	assert.Equal(t, "20% de descuento", decode(t, resp)["titulo"])
+	// El tope de gasto sigue en 503, como define nv-61.
+	env.IA.Fallar(ia.ErrTope)
+	requireStatus(t, sendJSON(t, app, http.MethodPost, cuponesDe(b)+"/sugerir-titulo", map[string]any{"tipo": "regalo", "descripcion": "Otra"}, token), http.StatusServiceUnavailable)
 
 	sinIA := cupones.NewService(cupones.NewRepository(env.Mongo.DB()), negocios.NewRepository(env.Mongo.DB()), nil, nil)
 	_, err := sinIA.Sugerir(context.Background(), authtest.ClaimsDe(b.OwnerID.Hex(), middleware.RoleMerchant), b.ID.Hex(), cupones.SugerirRequest{Tipo: "regalo"})

@@ -1,7 +1,9 @@
 package middleware_test
 
 import (
+	"bytes"
 	"errors"
+	"log/slog"
 	"net/http"
 	"testing"
 
@@ -47,6 +49,31 @@ func TestErrorHandler_MapsEveryKind(t *testing.T) {
 			assert.Equal(t, tc.code, body["codigo"])
 			assert.NotEmpty(t, body["traza_id"])
 			assert.Equal(t, resp.Header.Get(middleware.HeaderRequestID), body["traza_id"], "traza_id = request_id")
+		})
+	}
+}
+
+// Un 503 previsto por la spec (nv-100) sale igual pero se registra como WARN: la alarma de
+// CloudWatch cuenta los `level` ERROR.
+func TestErrorHandler_ExpectedUnavailableIsWarn(t *testing.T) {
+	for nombre, c := range map[string]struct {
+		err   error
+		level string
+	}{
+		"esperado":    {apperr.Unavailable("ia_no_disponible").AsExpected(), "WARN"},
+		"no esperado": {apperr.Unavailable("ia_no_disponible"), "ERROR"},
+	} {
+		t.Run(nombre, func(t *testing.T) {
+			var buf bytes.Buffer
+			app := newTestApp(false, slog.New(slog.NewJSONHandler(&buf, nil)))
+			app.Get("/x", func(*fiber.Ctx) error { return c.err })
+			resp := get(t, app, "/x")
+			assert.Equal(t, http.StatusServiceUnavailable, resp.StatusCode)
+			assert.Equal(t, "no_disponible", decode(t, resp)["codigo"])
+			assert.Contains(t, buf.String(), `"level":"`+c.level+`"`)
+			if c.level == "WARN" {
+				assert.NotContains(t, buf.String(), `"level":"ERROR"`)
+			}
 		})
 	}
 }

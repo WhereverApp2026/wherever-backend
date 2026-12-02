@@ -31,6 +31,18 @@ func NewErrorHandler(showDetail bool, log *slog.Logger) fiber.ErrorHandler {
 	}
 }
 
+// logServerError registra un 5xx. Uno previsto por la spec (apperr.Error.Expected, nv-100) va
+// como WARN: la alarma `Errores` de CloudWatch solo cuenta `level` ERROR.
+func logServerError(c *fiber.Ctx, log *slog.Logger, status int, code string, expected bool, err error) {
+	switch {
+	case status < http.StatusInternalServerError:
+	case expected:
+		log.Warn("servicio no disponible por diseño", "request_id", RequestIDFrom(c), "codigo", code, "error", err.Error())
+	default:
+		log.Error("error interno", "request_id", RequestIDFrom(c), "error", err.Error())
+	}
+}
+
 // WriteError traduce err a su código HTTP y escribe el cuerpo uniforme.
 func WriteError(c *fiber.Ctx, err error, showDetail bool, log *slog.Logger) error {
 	appErr := resolve(err)
@@ -39,9 +51,7 @@ func WriteError(c *fiber.Ctx, err error, showDetail bool, log *slog.Logger) erro
 	if fe := (*fiber.Error)(nil); errors.As(err, &fe) && appErr.Kind == apperr.KindInternal && fe.Code < http.StatusInternalServerError {
 		status, code = fe.Code, "error_http"
 	}
-	if status >= http.StatusInternalServerError {
-		log.Error("error interno", "request_id", RequestIDFrom(c), "error", err.Error())
-	}
+	logServerError(c, log, status, code, appErr.Expected, err)
 
 	body := ErrorResponse{
 		Code:    code,

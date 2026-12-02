@@ -86,6 +86,64 @@ func TestGemini_ExitoConPeticionSeparadaYSinDatosPersonales(t *testing.T) {
 	assert.NotNil(t, config["responseJsonSchema"])
 }
 
+// capturarPartes manda la petición a un servidor local y devuelve las partes del turno de usuario.
+func capturarPartes(t *testing.T, pet ia.Peticion) []map[string]any {
+	t.Helper()
+	var cuerpo struct {
+		Contents []struct {
+			Parts []map[string]any `json:"parts"`
+		} `json:"contents"`
+	}
+	g := servidor(t, func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &cuerpo)
+		_, _ = io.WriteString(w, respuestaGemini(`{"animo":"relax"}`, "STOP"))
+	})
+	_, err := g.Generar(context.Background(), pet)
+	require.NoError(t, err)
+	require.Len(t, cuerpo.Contents, 1)
+	return cuerpo.Contents[0].Parts
+}
+
+// Gemini responde 400 si una parte no trae `text` (nv-100): el consejo del día no manda texto
+// del usuario y el título de cupón o la respuesta a una reseña pueden ir sin él.
+func TestGemini_NingunaParteSinTexto(t *testing.T) {
+	casos := map[string]struct {
+		contexto, texto string
+		partes          int
+	}{
+		"contexto y texto":     {"Candidatos: a1", "algo tranquilo", 2},
+		"solo contexto":        {"Categoría: cafetería", "", 1},
+		"texto en blanco":      {"Categoría: cafetería", "   ", 1},
+		"solo texto":           {"", "algo tranquilo", 1},
+		"ni contexto ni texto": {"", "", 1},
+		"contexto en blanco":   {"  ", "", 1},
+	}
+	for nombre, c := range casos {
+		t.Run(nombre, func(t *testing.T) {
+			pet := peticion()
+			pet.Contexto, pet.TextoUsuario = c.contexto, c.texto
+			partes := capturarPartes(t, pet)
+			require.Len(t, partes, c.partes)
+			for _, p := range partes {
+				texto, ok := p["text"].(string)
+				assert.True(t, ok, "toda parte lleva text: %v", p)
+				assert.NotEmpty(t, strings.TrimSpace(texto))
+			}
+		})
+	}
+}
+
+// La huella de la caché no depende de cómo se arma el cuerpo: sin texto sigue igual.
+func TestHuella_SinTextoNoCambia(t *testing.T) {
+	pet := peticion()
+	pet.TextoUsuario = ""
+	otra := pet
+	otra.TextoUsuario = "   "
+	assert.Equal(t, ia.Huella("m", pet), ia.Huella("m", otra))
+	assert.Empty(t, ia.Normalizar(""))
+}
+
 func TestGemini_LentoDevuelveErrTiempo(t *testing.T) {
 	g := servidor(t, func(w http.ResponseWriter, r *http.Request) {
 		select {

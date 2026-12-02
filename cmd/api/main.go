@@ -459,7 +459,8 @@ func buildImagenes(cfg config.Imagenes, db *mongodriver.Database, mods *moderaci
 }
 
 // buildBusinesses arma el service de negocios con el cursor firmado (nv-17), que también usa
-// planes, y los vectores al importar (nv-50). Sin IA_EMBEDDINGS_ID o sin llave no hay
+// planes, y los vectores al importar (nv-50) y de un negocio al aprobarlo o editarlo (nv-100,
+// vía buildAlta y buildPanel). Sin IA_EMBEDDINGS_ID o sin llave no hay
 // vectores y todo sigue con el motor de reglas.
 func buildBusinesses(cfg config.Config, repo *negocios.Repository, users *usuarios.Repository, rdb *goredis.Client, db *mongodriver.Database, log *slog.Logger) (*negocios.Service, *pagination.Signer, error) {
 	cursor, err := pagination.NewSigner(cfg.CursorHMACKey)

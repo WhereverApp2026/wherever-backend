@@ -17,6 +17,12 @@ type Almacen interface {
 	Versiones(ctx context.Context) (map[bson.ObjectID]string, error)
 	Guardar(ctx context.Context, v Vector) error
 	BorrarExcepto(ctx context.Context, vigentes []bson.ObjectID) (int64, error)
+	// Fuente trae un negocio visible; false si no existe o no es visible (nv-100).
+	Fuente(ctx context.Context, id bson.ObjectID) (Fuente, bool, error)
+	// Version es la versión guardada del vector de un negocio; "" si no tiene.
+	Version(ctx context.Context, id bson.ObjectID) (string, error)
+	// Borrar quita el vector de un negocio; no tenerlo no es error.
+	Borrar(ctx context.Context, id bson.ObjectID) error
 }
 
 // Reporte son solo conteos: ni nombres ni ids.
@@ -112,6 +118,34 @@ func (r *Recalculador) calcularLote(ctx context.Context, lote []pendiente, model
 		}
 	}
 	return len(lote), nil
+}
+
+// RefrescarNegocio pone al día el vector de un solo negocio (nv-100): lo calcula si es visible y
+// su versión cambió (a lo más una llamada al proveedor) y lo borra si dejó de ser visible. Es lo
+// que llaman la aprobación, el panel y la baja; el catálogo completo queda para la importación.
+func (r *Recalculador) RefrescarNegocio(ctx context.Context, id bson.ObjectID) error {
+	f, visible, err := r.almacen.Fuente(ctx, id)
+	if err != nil {
+		return fmt.Errorf("embeddings: leer negocio: %w", err)
+	}
+	if !visible {
+		if err := r.almacen.Borrar(ctx, id); err != nil {
+			return fmt.Errorf("embeddings: borrar vector: %w", err)
+		}
+		return nil
+	}
+	modelo := r.vec.Nombre()
+	doc := Documento(f)
+	v := Version(modelo, doc)
+	actual, err := r.almacen.Version(ctx, id)
+	if err != nil {
+		return fmt.Errorf("embeddings: leer versión: %w", err)
+	}
+	if actual == v {
+		return nil
+	}
+	_, err = r.calcularLote(ctx, []pendiente{{id: id, doc: doc, version: v}}, modelo)
+	return err
 }
 
 // Refrescar recalcula solo los desactualizados; es lo que llama la importación de negocios.

@@ -185,3 +185,26 @@ func TestContextoTitulo(t *testing.T) {
 	assert.Equal(t, "Categoría: bar. Tipo de cupón: porcentaje. Valor: 15 %.", contextoTitulo("bar", SugerirRequest{Tipo: TipoPorcentaje, Valor: ptr[int64](15)}))
 	assert.Contains(t, contextoTitulo("bar", SugerirRequest{Tipo: TipoRegalo}), "sin valor")
 }
+
+// El título de plantilla (nv-100) pasa la misma validación que la salida de la IA.
+func TestTituloPlantilla_PasaLaValidacion(t *testing.T) {
+	casos := []struct {
+		tipo  string
+		valor *int64
+		want  string
+	}{
+		{TipoPorcentaje, ptr[int64](15), "15% de descuento"},
+		{TipoPorcentaje, ptr[int64](100), "100% de descuento"},
+		{TipoMonto, ptr[int64](5000), "$50 de descuento"},
+		{TipoMonto, ptr[int64](1250), "$12.50 de descuento"},
+		{TipoMonto, ptr[int64](999999999), "Descuento en tu visita"},
+		{TipoDosPorUno, nil, "2x1 en tu visita"},
+		{TipoRegalo, nil, "Regalo en tu visita"},
+	}
+	for _, c := range casos {
+		got := TituloPlantilla(c.tipo, c.valor)
+		assert.Equal(t, c.want, got)
+		ti := tituloIA{Titulo: got}
+		assert.NoError(t, ti.Validar(), got)
+	}
+}

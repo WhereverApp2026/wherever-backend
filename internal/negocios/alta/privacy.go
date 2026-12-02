@@ -17,6 +17,7 @@ type Privacy struct {
 	repo         *negocios.Repository
 	fichas       Fichas
 	observadores negocios.Observadores
+	vectores     negocios.Vectores
 }
 
 // NewPrivacy recibe el repositorio y la caché de fichas (puede ser nil).
@@ -27,6 +28,12 @@ func NewPrivacy(repo *negocios.Repository, fichas Fichas) *Privacy {
 // WithObservadores avisa la baja a los módulos registrados (nv-56), como la baja del panel.
 func (p *Privacy) WithObservadores(o negocios.Observadores) *Privacy {
 	p.observadores = o
+	return p
+}
+
+// WithVectores borra el vector de significado de los negocios dados de baja (nv-100).
+func (p *Privacy) WithVectores(v negocios.Vectores) *Privacy {
+	p.vectores = v
 	return p
 }
 
@@ -46,6 +53,9 @@ func (p *Privacy) PurgeAccount(ctx context.Context, userID bson.ObjectID) error 
 	for _, id := range ids {
 		if p.fichas != nil {
 			p.fichas.InvalidarFicha(ctx, id.Hex())
+		}
+		if p.vectores != nil {
+			p.vectores.RefrescarVector(ctx, id)
 		}
 		if err := p.observadores.Avisar(ctx, negocios.AvisoDadoDeBaja, id); err != nil {
 			errs = append(errs, p.repo.MarcarAviso(ctx, id, negocios.AvisoDadoDeBaja))

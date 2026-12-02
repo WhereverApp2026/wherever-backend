@@ -98,14 +98,15 @@ func contextoRespuesta(categoria string, r Resena) string {
 }
 
 // Sugerir pide a la IA una respuesta. Solo viaja el texto de la reseña, sin autor ni ids. Sin IA,
-// tope o límite global = 503; el límite del usuario (rate:ia_usuario) = 429.
+// tope, límite global o falla del proveedor = 503 esperado (WARN, no ERROR, nv-100); el límite del
+// usuario (rate:ia_usuario) = 429. Un comentario vacío no se manda: basta el contexto.
 func (s *Service) Sugerir(ctx context.Context, cl *middleware.Claims, rawNegocio, rawResena string) (SugerenciaResponse, error) {
 	r, me, err := s.delNegocio(ctx, cl, rawNegocio, rawResena)
 	if err != nil {
 		return SugerenciaResponse{}, err
 	}
 	if s.ia == nil {
-		return SugerenciaResponse{}, apperr.Unavailable("ia_no_disponible")
+		return SugerenciaResponse{}, apperr.Unavailable("ia_no_disponible").AsExpected()
 	}
 	b, err := s.negocios.FindByID(ctx, r.NegocioID)
 	if err != nil {
@@ -119,7 +120,7 @@ func (s *Service) Sugerir(ctx context.Context, cl *middleware.Claims, rawNegocio
 			return SugerenciaResponse{}, apperr.RateLimited(lim.RetryAfter())
 		}
 		s.log.Warn("reseñas: sin respuesta sugerida", "evento", "resenas_respuesta_ia_fallo", "error", err.Error())
-		return SugerenciaResponse{}, apperr.Unavailable("ia_no_disponible")
+		return SugerenciaResponse{}, apperr.Unavailable("ia_no_disponible").AsExpected()
 	}
 	return SugerenciaResponse(t), nil
 }
