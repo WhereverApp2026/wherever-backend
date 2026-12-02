@@ -61,6 +61,7 @@ import (
 	"github.com/WhereverApp2026/wherever-backend/internal/recomendador"
 	"github.com/WhereverApp2026/wherever-backend/internal/reportesnegocio"
 	"github.com/WhereverApp2026/wherever-backend/internal/resenas"
+	"github.com/WhereverApp2026/wherever-backend/internal/rutas"
 	"github.com/WhereverApp2026/wherever-backend/internal/reservas"
 	"github.com/WhereverApp2026/wherever-backend/internal/semantica"
 	"github.com/WhereverApp2026/wherever-backend/internal/shared/pagination"
@@ -74,6 +75,7 @@ import (
 	"github.com/WhereverApp2026/wherever-backend/internal/testutil/imagenestest"
 	"github.com/WhereverApp2026/wherever-backend/internal/testutil/negociostest"
 	"github.com/WhereverApp2026/wherever-backend/internal/testutil/resenastest"
+	"github.com/WhereverApp2026/wherever-backend/internal/testutil/rutastest"
 	"github.com/WhereverApp2026/wherever-backend/internal/testutil/stripetest"
 	"github.com/WhereverApp2026/wherever-backend/internal/usuarios"
 	"github.com/WhereverApp2026/wherever-backend/internal/usuarios/account"
@@ -130,6 +132,8 @@ type Env struct {
 	Recomendaciones   *recomendaciones.Service
 	Clima             *clima.Servicio     // contra OpenMeteo, el doble de Open-Meteo (nv-25)
 	OpenMeteo         *climatest.Servidor // la prueba cambia su respuesta, demora o falla
+	Rutas             *rutas.Servicio     // contra ORS, el doble de OpenRouteService (nv-102)
+	ORS               *rutastest.Servidor // la prueba cambia su estado o su demora
 	Exports           *privacidad.Exports
 	Grafo             *grafo.Queue // cola de nv-52; las pruebas la aplican con grafo.Worker
 	Job               *privacidad.Job
@@ -366,6 +370,12 @@ func build(t testing.TB, client *platformmongo.Client, rdb *goredis.Client, cfg 
 	reco.WithFavorites(favRepo)
 	openMeteo := climatest.Nuevo(t)
 	weather := clima.NewServicio(clima.NewOpenMeteo(openMeteo.URL), log)
+	orsDoble := rutastest.Nuevo(t)
+	limiteORS := cfg.ORS.LimiteDia
+	if limiteORS == 0 {
+		limiteORS = 800
+	}
+	routes := rutas.NewServicio(rutas.NewORS(rutastest.Llave, orsDoble.URL), limiteORS, log)
 	friends, err := amistades.NewService(friendRepo, users, log)
 	require.NoError(t, err)
 	friends.WithGraph(graph).WithNotifier(notifier).WithPhoneKey(cfg.PhoneHMACKey)
@@ -391,7 +401,7 @@ func build(t testing.TB, client *platformmongo.Client, rdb *goredis.Client, cfg 
 		Places: businessRepo, Moments: cards, Groups: groupRepo, Moderator: moderadorDirectos, Notices: avisos, Cursor: cursor, Log: log})
 	votes := votaciones.NewService(voteRepo, groupRepo, planRepo, plans, businessRepo, log).WithNotifier(notifier).WithChat(chats).WithPendientes(groupRepo)
 	return &Env{
-		Cfg: cfg, Mongo: client, Redis: rdb, Users: users, Service: svc, Account: acc, Cities: cities, Negocios: businesses, Planes: plans, Recomendaciones: reco, Clima: weather, OpenMeteo: openMeteo, Exports: exports, Grafo: graph, IA: modelo, Guardia: guardia, Votaciones: votes, Moderacion: mods, Chat: chats, Directos: directs, ModeradorDirectos: moderadorDirectos,
+		Cfg: cfg, Mongo: client, Redis: rdb, Users: users, Service: svc, Account: acc, Cities: cities, Negocios: businesses, Planes: plans, Recomendaciones: reco, Clima: weather, OpenMeteo: openMeteo, Rutas: routes, ORS: orsDoble, Exports: exports, Grafo: graph, IA: modelo, Guardia: guardia, Votaciones: votes, Moderacion: mods, Chat: chats, Directos: directs, ModeradorDirectos: moderadorDirectos,
 		Alta: altaSvc, Expediente: exp, Almacen: almacen, ImagenesNegocio: fotosNegocio, Panel: panels, Menu: menus, PanelTarea: panel.NewTarea(panels), Estadisticas: stats, Reservas: bookings, Pagos: pays, Stripe: stripeDoble, Cupones: coupons, Resenas: reviews, ModeradorResenas: moderadorResenas, Postales: cards, ModeradorPostales: moderadorPostales, Reacciones: social, ModeradorSocial: moderadorSocial, Avisos: avisos, ModeradorReportes: moderadorReportes, Eventos: events, ModeradorEventos: moderadorEventos, Consejos: tips,
 		Job: privacidad.NewJob(rdb, users, exports, registry, svc, log).WithTareas(expediente.NewRetencion(exp), panel.NewTarea(panels), estadisticas.NewTarea(stats), grupos.NewLocationsTask(groupRepo), chat.NewDissolvedTask(chatRepo, groupRepo), insignias.NewTarea(badges)), Mail: mail, Google: google, Log: log, Logs: logs,
 		Vectores: vectores, Semantica: sem, Sugerencias: suggestions, Personas: people, Busquedas: searches, Imagenes: images, Insignias: badges, Contadores: counters,
@@ -431,6 +441,7 @@ func build(t testing.TB, client *platformmongo.Client, rdb *goredis.Client, cfg 
 			planes.NewHandler(plans, v).WithActiveGuard(usuarios.RequireActive(users)),
 			recomendaciones.NewHandler(reco, v).WithActiveGuard(usuarios.RequireActive(users)),
 			clima.NewHandler(weather, cities, v),
+			rutas.NewHandler(routes).WithActiveGuard(usuarios.RequireActive(users)),
 			inicio.NewHandler(inicio.NewService(reco, weather), v),
 			notificaciones.NewHandler(notifier, v).WithActiveGuard(usuarios.RequireActive(users)),
 			imagenes.NewHandler(images.Service, v).WithActiveGuard(usuarios.RequireActive(users)),

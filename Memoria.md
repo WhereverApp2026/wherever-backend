@@ -1120,3 +1120,12 @@
 - Decisión: eventos, descripción del perfil y reportes moderan con `NewTextoIA(guardia)` en `iaClientes.conectar`; sin guardia, como antes. Cada uno gasta una llamada de `IA_LIMITE_MIN`/`IA_LIMITE_DIA`.
 - Decisión: mensajes directos con `moderacion.NewSoloReglas`: lo que pasa las reglas se aprueba sin `Falla` ni `WARN`. `New(nil, nil, …)` sigue significando «sin modelo = en revisión».
 - A evitar: antes de llamar una API de Stripe Connect, comprueba que el tipo de cuenta la admite (Express no deja a la plataforma tocar cuentas externas); el doble acepta lo que Stripe rechaza.
+
+## NV-102 — Rutas paso a paso con OpenRouteService (2026-12-01)
+- Estado: rama `claude/nv-102-rutas-db0eb4`. `GET /api/v1/geo/ruta?desde=lat,lng&hasta=lat,lng&modo=` para las pantallas 65 «Cómo llegar» y 66 «Navegación»; módulo `internal/rutas` y doble `internal/testutil/rutastest`. Spec en Borrador con evidencia.
+- Decisión: el backend llama a ORS (opción 1 del equipo de la app) con la llave en `Authorization`. Porqué: la llave no viaja en el APK.
+- Decisión: `geometria` como lista de `[lat, lng]`, no polilínea codificada. Porqué: osmdroid la dibuja directo (`Polyline.setPoints`) y no trae decodificador.
+- Decisión: `transporte_publico`, sin llave, ORS caído/lento/429 o tope = 200 `fuente: estimada` (línea recta × 1,3, velocidades de los planes, `pasos: []`, geometría de los dos extremos); nunca 5xx.
+- Decisión: caché (1 h, llave a 4 decimales) y tope diario (`ORS_LIMITE_DIA`, 800 por instancia = 80 % con dos) en memoria por instancia. Porqué: en Redis serían 3 comandos más por ruta sin caché sobre la cuota de Upstash, y pasarse de ORS no cuesta: da 429 y se estima.
+- Pendiente (operación): crear la cuenta de ORS y cargar `/wherever/dev/ORS_API_KEY` (SecureString); se toma al reiniciar la API. Sin ella todo sale estimado.
+- A evitar: no uses `/geo/direcciones` para rutas (reservada para buscar domicilios). Si una ruta nueva usa ORS, comparte este `rutas.Servicio`: el tope diario es por instancia, no por módulo.

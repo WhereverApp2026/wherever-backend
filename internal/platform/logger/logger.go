@@ -18,6 +18,9 @@ var (
 	uriUserinfo = regexp.MustCompile(`://[^/\s:@]+:[^/\s@]+@`)
 	// Llave de API de Google (Gemini, nv-26), por si un error de terceros la repite.
 	googleAPIKey = regexp.MustCompile(`AIza[0-9A-Za-z_-]{35}`)
+	// Llave de OpenRouteService (nv-102): las de la cuenta empiezan con el id de organización de
+	// ORS, en hexadecimal (formato viejo) o dentro de un JSON en base64 (`{"org":"5b3ce…`).
+	orsAPIKey = regexp.MustCompile(`5b3ce3597851110001cf6248[0-9a-f]{8,}|eyJvcmciOiI1YjNjZTM1OTc4NTExMTAwMDFjZjYyNDgi[0-9A-Za-z+/=_-]*`)
 )
 
 // New crea un logger JSON; en dev usa texto legible en consola.
@@ -34,6 +37,7 @@ func New(w io.Writer, env string) *slog.Logger {
 func RedactText(text string) string {
 	text = uriUserinfo.ReplaceAllString(text, "://"+Redacted+"@")
 	text = googleAPIKey.ReplaceAllString(text, Redacted)
+	text = orsAPIKey.ReplaceAllString(text, Redacted)
 	return emailInText.ReplaceAllString(text, Redacted)
 }
 

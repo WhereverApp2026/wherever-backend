@@ -1,0 +1,25 @@
+{
+  "status": 200,
+  "body": {
+    "distancia_m": "number",
+    "duracion_s": "number",
+    "fuente": "string",
+    "geometria": [
+      [
+        "number"
+      ]
+    ],
+    "modo": "string",
+    "pasos": [
+      {
+        "distancia_m": "number",
+        "duracion_s": "number",
+        "instruccion": "string",
+        "maniobra": "string",
+        "punto": [
+          "number"
+        ]
+      }
+    ]
+  }
+}

@@ -67,6 +67,7 @@ import (
 	"github.com/WhereverApp2026/wherever-backend/internal/recomendador"
 	"github.com/WhereverApp2026/wherever-backend/internal/reportesnegocio"
 	"github.com/WhereverApp2026/wherever-backend/internal/resenas"
+	"github.com/WhereverApp2026/wherever-backend/internal/rutas"
 	"github.com/WhereverApp2026/wherever-backend/internal/reservas"
 	"github.com/WhereverApp2026/wherever-backend/internal/semantica"
 	"github.com/WhereverApp2026/wherever-backend/internal/shared/pagination"
@@ -305,6 +306,8 @@ func buildModules(cfg config.Config, log *slog.Logger, mongoClient *mongo.Client
 
 	// Clima de Open-Meteo (nv-25): sin llave, caché en memoria por instancia, sin Redis.
 	weather := clima.NewServicio(clima.NewOpenMeteo(clima.OpenMeteoURL), log)
+	// Rutas paso a paso (nv-102): OpenRouteService con caché y tope diario en memoria por instancia.
+	routes := buildRutas(cfg.ORS, log)
 
 	accountSvc, err := account.NewService(users, authSvc, citySvc, exports, registry,
 		account.Config{PhoneHMACKey: cfg.PhoneHMACKey, GraceDays: cfg.ArcoGraceDays}, log)
@@ -377,6 +380,7 @@ func buildModules(cfg config.Config, log *slog.Logger, mongoClient *mongo.Client
 		planes.NewHandler(planSvc, validator).WithActiveGuard(active),
 		recomendaciones.NewHandler(recoSvc, validator).WithActiveGuard(active),
 		clima.NewHandler(weather, citySvc, validator),
+		rutas.NewHandler(routes).WithActiveGuard(active),
 		inicio.NewHandler(inicio.NewService(recoSvc, weather), validator),
 		notificaciones.NewHandler(notifier, validator).WithActiveGuard(active),
 		imagenes.NewHandler(images, validator).WithActiveGuard(active),
@@ -385,6 +389,15 @@ func buildModules(cfg config.Config, log *slog.Logger, mongoClient *mongo.Client
 	}
 	modules = append(modules, social...)
 	return modules, privacidad.NewJob(redisClient, users, exports, registry, authSvc, log).WithTareas(business.retencion, merchant.tarea, estadisticas.NewTarea(stats), pagos.NewTarea(bookings.pagos), grupos.NewLocationsTask(groupRepo), chat.NewDissolvedTask(chatRepo, groupRepo), insignias.NewTarea(insigniasSvc)), nil
+}
+
+// buildRutas usa ORS solo con llave; sin ella GET /geo/ruta responde con la estimación.
+func buildRutas(cfg config.ORS, log *slog.Logger) *rutas.Servicio {
+	if !cfg.Enabled() {
+		log.Warn("rutas: sin ORS_API_KEY; GET /geo/ruta responde con la estimación", slog.String("parte", "rutas"))
+		return rutas.NewServicio(nil, cfg.LimiteDia, log)
+	}
+	return rutas.NewServicio(rutas.NewORS(cfg.APIKey, cfg.APIURL), cfg.LimiteDia, log)
 }
 
 // buildRecomendaciones valida los pesos del recomendador: con un JSON inválido la API no
