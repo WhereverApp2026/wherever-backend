@@ -2,6 +2,7 @@ package embeddings
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -37,10 +38,7 @@ func NewRepository(db *mongo.Database) *Repository {
 
 // Fuentes devuelve los campos públicos de los negocios aprobados y no eliminados.
 func (r *Repository) Fuentes(ctx context.Context) ([]Fuente, error) {
-	proj := options.Find().SetProjection(bson.D{
-		{Key: "nombre", Value: 1}, {Key: "categoria", Value: 1},
-		{Key: "etiquetas", Value: 1}, {Key: "descripcion", Value: 1},
-	}).SetSort(bson.D{{Key: "_id", Value: 1}})
+	proj := options.Find().SetProjection(proyeccionFuente()).SetSort(bson.D{{Key: "_id", Value: 1}})
 	cur, err := r.negocios.Find(ctx, negocios.VisibleFilter(), proj)
 	if err != nil {
 		return nil, err
@@ -50,6 +48,41 @@ func (r *Repository) Fuentes(ctx context.Context) ([]Fuente, error) {
 		return nil, err
 	}
 	return out, nil
+}
+
+func proyeccionFuente() bson.D {
+	return bson.D{{Key: "nombre", Value: 1}, {Key: "categoria", Value: 1}, {Key: "etiquetas", Value: 1}, {Key: "descripcion", Value: 1}}
+}
+
+// Fuente devuelve los campos públicos de un negocio si es visible (aprobado y no eliminado).
+func (r *Repository) Fuente(ctx context.Context, id bson.ObjectID) (Fuente, bool, error) {
+	filtro := append(bson.D{{Key: "_id", Value: id}}, negocios.VisibleFilter()...)
+	var f Fuente
+	err := r.negocios.FindOne(ctx, filtro, options.FindOne().SetProjection(proyeccionFuente())).Decode(&f)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return Fuente{}, false, nil
+	}
+	if err != nil {
+		return Fuente{}, false, err
+	}
+	return f, true, nil
+}
+
+// Version devuelve la versión del vector de un negocio sin leer los números; "" si no tiene.
+func (r *Repository) Version(ctx context.Context, id bson.ObjectID) (string, error) {
+	var v Vector
+	err := r.vectores.FindOne(ctx, bson.D{{Key: "_id", Value: id}},
+		options.FindOne().SetProjection(bson.D{{Key: "embedding_version", Value: 1}})).Decode(&v)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return "", nil
+	}
+	return v.Version, err
+}
+
+// Borrar quita el vector de un negocio.
+func (r *Repository) Borrar(ctx context.Context, id bson.ObjectID) error {
+	_, err := r.vectores.DeleteOne(ctx, bson.D{{Key: "_id", Value: id}})
+	return err
 }
 
 // Versiones devuelve la versión guardada de cada vector, sin leer los números.
