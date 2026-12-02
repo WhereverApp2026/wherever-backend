@@ -134,6 +134,7 @@ type Env struct {
 	Grafo             *grafo.Queue // cola de nv-52; las pruebas la aplican con grafo.Worker
 	Job               *privacidad.Job
 	IA                *iatest.Modelo           // doble del proveedor de IA (nv-31)
+	Guardia           *ia.Guardia              // la guardia real sobre el doble (nv-101 la da a los moderadores)
 	Vectores          *iatest.ServidorVectores // servidor local de embeddings (nv-51)
 	Semantica         *semantica.Service
 	Busquedas         *busquedas.Service
@@ -291,9 +292,8 @@ func build(t testing.TB, client *platformmongo.Client, rdb *goredis.Client, cfg 
 	stripeDoble := stripetest.New(t)
 	payRepo := pagos.NewRepository(client.DB())
 	pays := pagos.NewService(payRepo, pagos.NewClient(stripetest.SecretKey, stripeDoble.URL), pagos.NewRedis(rdb), pagos.ReservasDe(bookingRepo, bookings),
-		businessRepo, cursor, pagos.Config{WebhookSecret: stripetest.WebhookSecret, ConnectWebhookSecret: stripetest.ConnectWebhookSecret, LinkBase: cfg.Mail.LinkBase}, log).WithCLABEs(pagos.CLABEsDe(exp))
+		businessRepo, cursor, pagos.Config{WebhookSecret: stripetest.WebhookSecret, ConnectWebhookSecret: stripetest.ConnectWebhookSecret, LinkBase: cfg.Mail.LinkBase}, log)
 	bookings.WithAnticipos(pays).WithRefunder(pays)
-	altaSvc.WithDeposito(pays)
 	registry.RegisterExporter(pagos.NewPrivacy(payRepo))
 	registry.RegisterExporter(pagos.NewLiquidacionesPrivacy(payRepo))
 	stats := estadisticas.NewService(estadisticas.NewRepository(client.DB()), businessRepo, log)
@@ -391,7 +391,7 @@ func build(t testing.TB, client *platformmongo.Client, rdb *goredis.Client, cfg 
 		Places: businessRepo, Moments: cards, Groups: groupRepo, Moderator: moderadorDirectos, Notices: avisos, Cursor: cursor, Log: log})
 	votes := votaciones.NewService(voteRepo, groupRepo, planRepo, plans, businessRepo, log).WithNotifier(notifier).WithChat(chats).WithPendientes(groupRepo)
 	return &Env{
-		Cfg: cfg, Mongo: client, Redis: rdb, Users: users, Service: svc, Account: acc, Cities: cities, Negocios: businesses, Planes: plans, Recomendaciones: reco, Clima: weather, OpenMeteo: openMeteo, Exports: exports, Grafo: graph, IA: modelo, Votaciones: votes, Moderacion: mods, Chat: chats, Directos: directs, ModeradorDirectos: moderadorDirectos,
+		Cfg: cfg, Mongo: client, Redis: rdb, Users: users, Service: svc, Account: acc, Cities: cities, Negocios: businesses, Planes: plans, Recomendaciones: reco, Clima: weather, OpenMeteo: openMeteo, Exports: exports, Grafo: graph, IA: modelo, Guardia: guardia, Votaciones: votes, Moderacion: mods, Chat: chats, Directos: directs, ModeradorDirectos: moderadorDirectos,
 		Alta: altaSvc, Expediente: exp, Almacen: almacen, ImagenesNegocio: fotosNegocio, Panel: panels, Menu: menus, PanelTarea: panel.NewTarea(panels), Estadisticas: stats, Reservas: bookings, Pagos: pays, Stripe: stripeDoble, Cupones: coupons, Resenas: reviews, ModeradorResenas: moderadorResenas, Postales: cards, ModeradorPostales: moderadorPostales, Reacciones: social, ModeradorSocial: moderadorSocial, Avisos: avisos, ModeradorReportes: moderadorReportes, Eventos: events, ModeradorEventos: moderadorEventos, Consejos: tips,
 		Job: privacidad.NewJob(rdb, users, exports, registry, svc, log).WithTareas(expediente.NewRetencion(exp), panel.NewTarea(panels), estadisticas.NewTarea(stats), grupos.NewLocationsTask(groupRepo), chat.NewDissolvedTask(chatRepo, groupRepo), insignias.NewTarea(badges)), Mail: mail, Google: google, Log: log, Logs: logs,
 		Vectores: vectores, Semantica: sem, Sugerencias: suggestions, Personas: people, Busquedas: searches, Imagenes: images, Insignias: badges, Contadores: counters,

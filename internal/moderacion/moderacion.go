@@ -91,6 +91,8 @@ type Moderador struct {
 	texto  TextoModerador
 	reglas FuenteReglas
 	log    *slog.Logger
+	// soloReglas: el texto se decide solo con las reglas locales, sin modelo y sin falla.
+	soloReglas bool
 }
 
 // New arma el moderador. Un adaptador nil deja en cuarentena todo lo de su tipo.
@@ -99,6 +101,15 @@ func New(imagen ImagenModerador, texto TextoModerador, reglas FuenteReglas, log 
 		log = slog.Default()
 	}
 	return &Moderador{imagen: imagen, texto: texto, reglas: reglas, log: log}
+}
+
+// NewSoloReglas modera el texto solo con las reglas locales (palabras bloqueadas y datos
+// personales), sin modelo: lo que pasa las reglas se aprueba y no se anota falla (nv-101).
+// Es para los mensajes directos (nv-87), que por volumen y cuota no usan la IA.
+func NewSoloReglas(reglas FuenteReglas, log *slog.Logger) *Moderador {
+	m := New(nil, nil, reglas, log)
+	m.soloReglas = true
+	return m
 }
 
 // Evaluar clasifica el contenido. Nunca devuelve aprobado si una parte falló o si no hay
@@ -178,6 +189,9 @@ func (m *Moderador) evaluarTexto(ctx context.Context, reglas Reglas, texto strin
 		return locales, nil
 	}
 	if m.texto == nil {
+		if m.soloReglas {
+			return locales, nil
+		}
 		return locales, errSinServicio
 	}
 	modelo, err := m.texto.EvaluarTexto(ctx, texto)

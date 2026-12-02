@@ -324,16 +324,16 @@ func buildModules(cfg config.Config, log *slog.Logger, mongoClient *mongo.Client
 	if err != nil {
 		return nil, nil, err
 	}
-	assistant, sem, err := buildAsistente(cfg.IA, iaDeps{redis: redisClient, usos: iaUses, db: db}, iaClientes{cupones: bookings.cupones, resenas: reviews, postales: cards, reacciones: social83, moderacion: modSvc, consejos: tips, consejoDia: cfg.IA.ConsejoDia, panel: merchant.panel}, businessRepo, users, asistente.NewDescartes(db), log)
+	assistant, sem, err := buildAsistente(cfg.IA, iaDeps{redis: redisClient, usos: iaUses, db: db}, iaClientes{cupones: bookings.cupones, resenas: reviews, postales: cards, reacciones: social83, moderacion: modSvc, consejos: tips, consejoDia: cfg.IA.ConsejoDia, panel: merchant.panel, eventos: events, reportes: reports, perfil: accountSvc}, businessRepo, users, asistente.NewDescartes(db), log)
 	if err != nil {
 		return nil, nil, fmt.Errorf("asistente: %w", err)
 	}
 	// Chat de grupo (nv-57): REST y push agrupado, sin canal en vivo ni Redis.
 	chatSvc := chat.NewService(chatRepo, groupRepo, planRepo, users, cursor, log).WithNotifier(notifier)
-	// Mensajes directos entre amigos (nv-87): moderación solo por reglas (sin IA) y avisos
-	// agrupados por conversación; sin canal en vivo ni Redis.
+	// Mensajes directos entre amigos (nv-87): moderación solo por reglas (sin IA, sin aviso por
+	// mensaje: nv-101) y avisos agrupados por conversación; sin canal en vivo ni Redis.
 	directs := chat.NewDirectService(chat.DirectDeps{Messages: chatRepo, Conversations: convRepo, Friends: friendRepo, Users: users, Plans: planSvc, PlanReader: planRepo,
-		Places: businessRepo, Moments: cards, Groups: groupRepo, Moderator: moderacion.New(nil, nil, modSvc, log), Notices: avisos, Cursor: cursor, Log: log})
+		Places: businessRepo, Moments: cards, Groups: groupRepo, Moderator: moderacion.NewSoloReglas(modSvc, log), Notices: avisos, Cursor: cursor, Log: log})
 	modules := []httpapi.Module{
 		auth.NewHandler(authSvc, validator).WithActiveGuard(active),
 		insignias.NewHandler(insigniasSvc, active),

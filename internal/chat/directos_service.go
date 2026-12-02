@@ -51,7 +51,7 @@ type PlanGroups interface {
 	FindByPlan(ctx context.Context, planID bson.ObjectID) (grupos.Group, error)
 }
 
-// Moderator evalúa el texto con las reglas de nv-71, sin IA (moderacion.New sin modelo).
+// Moderator evalúa el texto con las reglas de nv-71, sin IA (moderacion.NewSoloReglas).
 type Moderator interface {
 	Evaluar(ctx context.Context, c moderacion.Contenido) moderacion.Resultado
 }

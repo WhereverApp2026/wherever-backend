@@ -125,14 +125,12 @@ type Documentos struct {
 }
 
 // CuentaMascara es la cuenta de depósito sin la CLABE completa (nv-55): la cifrada vive en
-// `negocios_documentos` hasta que nv-60 la registre en Stripe.
+// `negocios_documentos`. El banco que usa Stripe lo captura el negocio en su registro (nv-101).
 type CuentaMascara struct {
 	Ultimos4 string `bson:"clabe_ultimos4" json:"clabe_ultimos4"`
 	Banco    string `bson:"banco" json:"banco"`
 	Titular  string `bson:"titular" json:"titular"`
 	Estado   string `bson:"estado" json:"estado"`
-	// StripeExternalAccountID es la cuenta externa en Stripe (nv-60); no sale en JSON.
-	StripeExternalAccountID string `bson:"stripe_external_account_id,omitempty" json:"-"`
 }
 
 // Business es el documento de `negocios`: A2 §1 más los campos de control de A5 §1 que

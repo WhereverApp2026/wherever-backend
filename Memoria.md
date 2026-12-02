@@ -1113,3 +1113,10 @@
 - Falla 2: el vector (nv-50) solo se calculaba al importar. `Recalculador.RefrescarNegocio` pone al día uno solo (a lo más una llamada; ninguna si la versión no cambió; lo borra si no es visible). Lo llaman `negocios.Service.RefrescarVector` (plazo propio de 10 s, sin la cancelación de la petición, falla = WARN `vector_sin_actualizar`) desde aprobar, aprobar cambios, editar descripción o giro, pausar, reanudar, dar de baja y ARCO.
 - Pendiente (operación): tras desplegar, correr una vez el recálculo en el servidor para «Cafe Prueba QA».
 - A evitar: un campo con `omitempty` dentro de un `oneof` del proveedor no se omite, se manda vacío; prueba el cuerpo serializado, no la estructura. Y un dato que alimenta un índice derivado (vectores) se refresca en cada ruta que lo cambia, no solo en la importación.
+
+## NV-101 — CLABE que no llega a Stripe y moderación de texto sin IA (2026-12-01)
+- Estado: rama `claude/nv-101-clabe-moderacion-71abc0`. Hallazgos de 7 días de logs: `cuenta_stripe_fallo` en cada conexión (Stripe responde `oauth_not_supported`) y «moderación sin resultado» en eventos, perfil, reportes y mensajes directos. Spec en Borrador con evidencia.
+- Decisión: se quitó completo el registro de la CLABE como cuenta externa (`CreateExternalAccount`, `RegistrarCuenta`, `WithCLABEs`, `WithDeposito`). Porqué: en Express la plataforma no puede crear cuentas externas; el banco lo captura el negocio en el registro de Stripe. La CLABE sigue cifrada y enmascarada (`cuenta_deposito`, estado `sin_verificar`).
+- Decisión: eventos, descripción del perfil y reportes moderan con `NewTextoIA(guardia)` en `iaClientes.conectar`; sin guardia, como antes. Cada uno gasta una llamada de `IA_LIMITE_MIN`/`IA_LIMITE_DIA`.
+- Decisión: mensajes directos con `moderacion.NewSoloReglas`: lo que pasa las reglas se aprueba sin `Falla` ni `WARN`. `New(nil, nil, …)` sigue significando «sin modelo = en revisión».
+- A evitar: antes de llamar una API de Stripe Connect, comprueba que el tipo de cuenta la admite (Express no deja a la plataforma tocar cuentas externas); el doble acepta lo que Stripe rechaza.
