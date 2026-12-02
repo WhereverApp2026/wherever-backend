@@ -44,7 +44,6 @@ func Config(env string) config.Config {
 		PhoneHMACKey:  []byte(PhoneKey),
 		CursorHMACKey: []byte(CursorKey),
 		DataKeys:      DataKeys,
-		ArcoGraceDays: config.MaxArcoGraceDays,
 		Mail: config.Mail{
 			SMTPTLS: config.SMTPTLSStartTLS, SMTPPort: 587, Timeout: 5 * time.Second, Workers: 4, QueueSize: 100,
 			LinkBase: "http://localhost:8080",

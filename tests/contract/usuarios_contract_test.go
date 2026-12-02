@@ -103,11 +103,7 @@ func TestContract_Usuarios(t *testing.T) {
 	status, body = call(t, app, http.MethodDelete, "/api/v1/usuarios/yo/historial", nil, access)
 	check(t, "usuarios/historial_204", status, body)
 	status, body = call(t, app, http.MethodDelete, "/api/v1/usuarios/yo", map[string]string{"confirmacion": "ELIMINAR"}, access)
-	check(t, "usuarios/eliminar_202", status, body)
-	env.ClearRateLimits(t)
-	_, body = call(t, app, http.MethodPost, "/api/v1/auth/login", map[string]any{"correo": userEmail, "password": authtest.Password, "dispositivo": device}, "")
-	status, body = call(t, app, http.MethodPost, "/api/v1/usuarios/yo/cancelar-eliminacion", nil, str(t, obj(t, body)["access_token"]))
-	check(t, "usuarios/cancelar_eliminacion_200", status, body)
+	check(t, "usuarios/eliminar_204", status, body)
 }
 
 func TestContract_Ciudades(t *testing.T) {

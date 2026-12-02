@@ -773,7 +773,7 @@
         }
       },
       "delete": {
-        "summary": "Pide eliminar la cuenta (30 días de gracia); cierra todas las sesiones",
+        "summary": "Elimina la cuenta en el momento (nv-104); cierra todas las sesiones",
         "security": [
           {
             "bearer": []
@@ -801,26 +801,19 @@
           }
         },
         "responses": {
-          "202": {
-            "description": "Fecha de borrado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "eliminar_en": {
-                      "type": "string",
-                      "format": "date-time"
-                    }
-                  }
-                }
-              }
-            }
+          "204": {
+            "description": "Cuenta eliminada; sin cuerpo"
           },
           "400": {
             "$ref": "#/components/responses/Error"
           },
           "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
             "$ref": "#/components/responses/Error"
           },
           "422": {
@@ -1157,34 +1150,6 @@
             "$ref": "#/components/responses/Error"
           },
           "503": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      }
-    },
-    "/api/v1/usuarios/yo/cancelar-eliminacion": {
-      "post": {
-        "summary": "Cancela la eliminación dentro del plazo",
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Perfil"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Error"
-          },
-          "409": {
             "$ref": "#/components/responses/Error"
           }
         }

@@ -38,7 +38,7 @@ func NewDirectListQuery() DirectListQuery { return DirectListQuery{Limit: Defaul
 
 // Person es lo público de la otra persona de la conversación.
 type Person struct {
-	ID       string `json:"id"`
+	ID       string `json:"id,omitempty"`
 	Name     string `json:"nombre"`
 	Username string `json:"nombre_usuario,omitempty"`
 	PhotoURL string `json:"foto_url,omitempty"`
@@ -52,8 +52,8 @@ type LastView struct {
 	At       time.Time `json:"creado_en"`
 }
 
-// ConversationView es una conversación vista por un participante. `otro` es null si la otra
-// persona ya no está activa.
+// ConversationView es una conversación vista por un participante. Si la otra persona ya no está
+// activa, `otro` es solo `{nombre: "Usuario de Wherever"}`, sin id ni foto (nv-104).
 type ConversationView struct {
 	ID        string    `json:"id"`
 	Other     *Person   `json:"otro"`
@@ -107,7 +107,7 @@ func newPerson(u usuarios.User) *Person {
 }
 
 func newConversationView(c Conversation, me bson.ObjectID, people map[bson.ObjectID]usuarios.User, unread map[bson.ObjectID]int) ConversationView {
-	v := ConversationView{ID: c.ID.Hex(), Unread: unread[c.ID], CreatedAt: c.CreatedAt}
+	v := ConversationView{ID: c.ID.Hex(), Unread: unread[c.ID], CreatedAt: c.CreatedAt, Other: &Person{Name: usuarios.NombreAnonimo}}
 	if u, ok := people[c.Other(me)]; ok {
 		v.Other = newPerson(u)
 	}

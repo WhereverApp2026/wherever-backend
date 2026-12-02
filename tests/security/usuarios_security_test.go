@@ -18,6 +18,7 @@ import (
 	"github.com/WhereverApp2026/wherever-backend/internal/privacidad"
 	"github.com/WhereverApp2026/wherever-backend/internal/shared/validation"
 	"github.com/WhereverApp2026/wherever-backend/internal/testutil/authtest"
+	"github.com/WhereverApp2026/wherever-backend/internal/usuarios"
 )
 
 // Pruebas de seguridad de usuarios (spec nv-05 "Security/Usuarios 8").
@@ -160,47 +161,61 @@ func TestUsuariosSecurity_ExportLinkExpiresAfter24h(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, expired.status, "vencido no descarga")
 }
 
-// Al pedir la eliminación se cierran las sesiones: el JWT y el refresh de antes ya no sirven.
-func TestUsuariosSecurity_PendingDeletionInvalidatesOldTokens(t *testing.T) {
+// Al eliminar la cuenta se cierran las sesiones: el JWT y el refresh de antes ya no sirven.
+func TestUsuariosSecurity_DeletionInvalidatesOldTokens(t *testing.T) {
 	env := authEnv(t)
 	app := env.App()
 	r := send(t, app, http.MethodPost, "/api/v1/usuarios", registration(victim, "1995-05-17"), "")
 	access, refresh := tokens(t, reply{status: http.StatusOK, body: r.body})
 
-	require.Equal(t, http.StatusAccepted, send(t, app, http.MethodDelete, "/api/v1/usuarios/yo", map[string]string{"confirmacion": "ELIMINAR"}, access).status)
+	require.Equal(t, http.StatusNoContent, send(t, app, http.MethodDelete, "/api/v1/usuarios/yo", map[string]string{"confirmacion": "ELIMINAR"}, access).status)
 
 	assert.Equal(t, http.StatusUnauthorized, send(t, app, http.MethodGet, "/api/v1/usuarios/yo", nil, access).status)
 	assert.Equal(t, http.StatusUnauthorized, send(t, app, http.MethodPost, "/api/v1/auth/refresh", map[string]string{"refresh_token": refresh}, "").status)
 }
 
-// Con la cuenta en eliminación pendiente se puede entrar, pero solo para ver el perfil, cancelar
-// y cerrar sesión; todo lo demás con sesión responde 403 hasta cancelar.
-func TestUsuariosSecurity_PendingDeletionOnlyReachesProfileAndCancel(t *testing.T) {
+// nv-104: con el borrado en curso (quedó a medias) la cuenta no inicia sesión; un token que siguiera
+// vivo solo alcanza GET /yo y repetir el borrado, que lo termina; todo lo demás con sesión = 403.
+func TestUsuariosSecurity_DeletionInProgressOnlyRetries(t *testing.T) {
 	env := authEnv(t)
 	app := env.App()
-	access := signUp(t, app, victim)
-	require.Equal(t, http.StatusAccepted, send(t, app, http.MethodDelete, "/api/v1/usuarios/yo", map[string]string{"confirmacion": "ELIMINAR"}, access).status)
-	env.ClearRateLimits(t)
-	pending, _ := tokens(t, login(t, app, victim, authtest.Password))
-	other, _ := tokens(t, login(t, app, victim, authtest.Password))
+	live := signUp(t, app, victim)
+	user, err := env.Users.FindByEmail(t.Context(), victim)
+	require.NoError(t, err)
+	_, err = env.Users.MarkForDeletion(t.Context(), user.ID, time.Now().UTC())
+	require.NoError(t, err)
 
-	assert.Equal(t, http.StatusOK, send(t, app, http.MethodGet, "/api/v1/usuarios/yo", nil, pending).status)
+	assert.Equal(t, http.StatusUnauthorized, login(t, app, victim, authtest.Password).status, "ya no inicia sesión")
 	for name, r := range map[string]reply{
-		"PATCH /yo":     send(t, app, http.MethodPatch, "/api/v1/usuarios/yo", map[string]string{"nombre": "Otra"}, pending),
-		"PUT gustos":    send(t, app, http.MethodPut, "/api/v1/usuarios/yo/gustos", map[string]any{"categorias": []string{"a", "b", "c"}}, pending),
-		"POST exportar": send(t, app, http.MethodPost, "/api/v1/usuarios/yo/exportar", nil, pending),
-		"DELETE yo":     send(t, app, http.MethodDelete, "/api/v1/usuarios/yo", map[string]string{"confirmacion": "ELIMINAR"}, pending),
-		"GET sesiones":  send(t, app, http.MethodGet, "/api/v1/auth/sesiones", nil, pending),
-		"PUT password":  send(t, app, http.MethodPut, "/api/v1/auth/password", map[string]string{"password_actual": authtest.Password, "password_nuevo": "NuevaClave9"}, pending),
-		"POST reenviar": send(t, app, http.MethodPost, "/api/v1/auth/reenviar-verificacion", nil, pending),
+		"PATCH /yo":     send(t, app, http.MethodPatch, "/api/v1/usuarios/yo", map[string]string{"nombre": "Otra"}, live),
+		"PUT gustos":    send(t, app, http.MethodPut, "/api/v1/usuarios/yo/gustos", map[string]any{"categorias": []string{"a", "b", "c"}}, live),
+		"POST exportar": send(t, app, http.MethodPost, "/api/v1/usuarios/yo/exportar", nil, live),
+		"GET sesiones":  send(t, app, http.MethodGet, "/api/v1/auth/sesiones", nil, live),
+		"PUT password":  send(t, app, http.MethodPut, "/api/v1/auth/password", map[string]string{"password_actual": authtest.Password, "password_nuevo": "NuevaClave9"}, live),
 	} {
 		assert.Equal(t, http.StatusForbidden, r.status, name)
 	}
-	assert.Equal(t, http.StatusNoContent, send(t, app, http.MethodPost, "/api/v1/auth/logout", nil, other).status, "cerrar sesión sí se permite")
-	assert.Equal(t, http.StatusUnauthorized, send(t, app, http.MethodGet, "/api/v1/usuarios/yo", nil, other).status)
+	require.Equal(t, http.StatusNoContent, send(t, app, http.MethodDelete, "/api/v1/usuarios/yo", map[string]string{"confirmacion": "ELIMINAR"}, live).status, "repetir el borrado lo termina")
+	_, err = env.Users.FindByID(t.Context(), user.ID)
+	assert.ErrorIs(t, err, usuarios.ErrNotFound)
+	assert.Equal(t, http.StatusUnauthorized, send(t, app, http.MethodGet, "/api/v1/usuarios/yo", nil, live).status)
+}
 
-	require.Equal(t, http.StatusOK, send(t, app, http.MethodPost, "/api/v1/usuarios/yo/cancelar-eliminacion", nil, pending).status)
-	assert.Equal(t, http.StatusOK, send(t, app, http.MethodGet, "/api/v1/auth/sesiones", nil, pending).status, "al cancelar todo vuelve a abrirse")
+// Borrar la cuenta solo toca la propia: el token de Ana no borra a Beto, y sin token = 401.
+func TestUsuariosSecurity_DeletionOnlyOwnAccount(t *testing.T) {
+	env := authEnv(t)
+	app := env.App()
+	ana := signUp(t, app, victim)
+	signUp(t, app, "beto@wherever.test")
+
+	assert.Equal(t, http.StatusUnauthorized, send(t, app, http.MethodDelete, "/api/v1/usuarios/yo", map[string]string{"confirmacion": "ELIMINAR"}, "").status)
+	require.Equal(t, http.StatusNoContent, send(t, app, http.MethodDelete, "/api/v1/usuarios/yo", map[string]string{"confirmacion": "ELIMINAR"}, ana).status)
+
+	beto, err := env.Users.FindByEmail(t.Context(), "beto@wherever.test")
+	require.NoError(t, err)
+	assert.Equal(t, usuarios.StatusActive, beto.Status, "la otra cuenta sigue intacta")
+	_, err = env.Users.FindByEmail(t.Context(), victim)
+	assert.ErrorIs(t, err, usuarios.ErrNotFound)
 }
 
 func TestUsuariosSecurity_AdulthoodByUTCDate(t *testing.T) {

@@ -11,8 +11,8 @@ import (
 )
 
 // RequireActive va después de RequireAuth en las rutas con sesión y deja pasar solo cuentas
-// activas. Con eliminación pendiente la persona puede entrar (nv-05), pero solo para ver su
-// perfil, cancelar y cerrar sesión: esas rutas no llevan este guardia y todo lo demás responde 403.
+// activas. Una cuenta con el borrado en curso (nv-104) ya tiene las sesiones cerradas; si un
+// token sigue vivo, todo lo que lleva este guardia responde 403.
 func RequireActive(repo *Repository) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 		claims, ok := middleware.ClaimsFrom(c)
@@ -30,7 +30,7 @@ func RequireActive(repo *Repository) fiber.Handler {
 		case err != nil:
 			return apperr.Unavailable("servicio no disponible").WithDetail(err.Error())
 		case user.Status == StatusPendingDeletion:
-			return apperr.Forbidden("tu cuenta está en eliminación; cancélala para seguir usándola")
+			return apperr.Forbidden("la cuenta se está eliminando")
 		case user.Status != StatusActive:
 			return apperr.Forbidden("la cuenta no está activa")
 		}

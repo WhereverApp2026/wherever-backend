@@ -332,7 +332,7 @@ func TestChat_BorrarCuentaYExportar(t *testing.T) {
 	assert.Empty(t, page.Items[0].Reactions, "sus reacciones se quitan")
 	assert.Equal(t, mine.ID, page.Items[1].ID)
 	assert.True(t, page.Items[1].Deleted, "la conversación conserva su forma")
-	assert.Nil(t, page.Items[1].Author)
+	assert.Equal(t, &chat.Author{Name: "Usuario de Wherever"}, page.Items[1].Author, "autor genérico sin id (nv-104)")
 	n, err := s.env.Mongo.DB().Collection(chat.Collection).CountDocuments(context.Background(), bson.D{{Key: "autor_id", Value: s.friends[0].user.ID}})
 	require.NoError(t, err)
 	assert.Zero(t, n)

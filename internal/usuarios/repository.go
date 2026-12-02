@@ -22,6 +22,10 @@ import (
 // Collection es el nombre de la colección (constitución §5: español, plural, minúsculas).
 const Collection = "usuarios"
 
+// NombreAnonimo es como sale el autor de lo que se conserva de una cuenta borrada o con el
+// borrado en curso (nv-104): sin id ni foto, y su perfil da el mismo 404 que uno inexistente.
+const NombreAnonimo = "Usuario de Wherever"
+
 // Estados de la hoja A1.
 const (
 	StatusActive          = "activo"
@@ -187,10 +191,10 @@ func (p Privacy) SearchableByUsername() bool {
 	return p.UsernameSearchable == nil || *p.UsernameSearchable
 }
 
-// CanSignIn indica si la cuenta puede iniciar sesión. Una cuenta en eliminación pendiente sí
-// puede: es la única forma de entrar a cancelar el borrado dentro de los 30 días.
+// CanSignIn indica si la cuenta puede iniciar sesión: solo la activa. Con el borrado en curso
+// (nv-104) ya no hay plazo para cancelarlo, así que tampoco entra.
 func (u User) CanSignIn() bool {
-	return u.Status == StatusActive || u.Status == StatusPendingDeletion
+	return u.Status == StatusActive
 }
 
 // NormalizeEmail deja el correo en minúsculas y sin espacios (hoja A1: único y en minúsculas).
@@ -330,18 +334,11 @@ func (r *Repository) UpdateIfVersion(ctx context.Context, id bson.ObjectID, vers
 	return u, err
 }
 
-// MarkForDeletion deja la cuenta en eliminación pendiente hasta `at`.
+// MarkForDeletion deja la cuenta con el borrado en curso desde `at` (nv-104: en el momento). Ya
+// no inicia sesión ni sale en búsquedas ni como autor; el trabajo nocturno reintenta el borrado
+// mientras el documento siga aquí.
 func (r *Repository) MarkForDeletion(ctx context.Context, id bson.ObjectID, at time.Time) (User, error) {
 	return r.Update(ctx, id, bson.D{{Key: "estado", Value: StatusPendingDeletion}, {Key: "eliminar_en", Value: at}})
-}
-
-// CancelDeletion vuelve la cuenta a activa si sigue pendiente y no ha vencido el plazo.
-func (r *Repository) CancelDeletion(ctx context.Context, id bson.ObjectID, now time.Time) (User, error) {
-	return r.apply(ctx,
-		bson.D{{Key: "_id", Value: id}, {Key: "estado", Value: StatusPendingDeletion}, {Key: "eliminar_en", Value: bson.D{{Key: "$gt", Value: now}}}},
-		bson.D{{Key: "estado", Value: StatusActive}},
-		bson.D{{Key: "eliminar_en", Value: ""}},
-	)
 }
 
 // DueForDeletion devuelve hasta `limit` cuentas cuyo plazo de borrado ya llegó (ix_eliminacion).
@@ -365,7 +362,7 @@ func (r *Repository) DueForDeletion(ctx context.Context, now time.Time, limit in
 	return ids, nil
 }
 
-// Delete borra el documento (lo usa el trabajo nocturno al vencer los 30 días).
+// Delete borra el documento: es lo último del borrado de la cuenta (nv-104).
 func (r *Repository) Delete(ctx context.Context, id bson.ObjectID) error {
 	_, err := r.col.DeleteOne(ctx, bson.D{{Key: "_id", Value: id}})
 	return err

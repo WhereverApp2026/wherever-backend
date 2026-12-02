@@ -122,3 +122,30 @@ func TestRegistry_RetryAfterPartialFailureFinishes(t *testing.T) {
 	assert.True(t, purged[user])
 	assert.Equal(t, []string{"sesiones:historial", "usuarios:historial", "sesiones:historial", "usuarios:historial"}, calls)
 }
+
+// nv-104: el documento del usuario (RegisterLast) se borra solo si todo lo demás salió bien;
+// si no, la cuenta sigue pendiente y el trabajo nocturno la reintenta.
+func TestRegistry_LastRunsOnlyWhenEverythingElseSucceeded(t *testing.T) {
+	var calls []string
+	r := NewRegistry()
+	r.RegisterLast(module{name: "usuarios", calls: &calls})
+	r.RegisterPurger(module{name: "planes", calls: &calls, fail: errors.New("sin conexión")})
+	r.RegisterPurger(module{name: "amistades", calls: &calls})
+
+	err := r.PurgeAccount(context.Background(), bson.NewObjectID())
+
+	require.Error(t, err)
+	assert.Equal(t, []string{"planes:cuenta", "amistades:cuenta"}, calls, "sin borrar el documento del usuario")
+}
+
+func TestRegistry_LastRunsAfterTheOthers(t *testing.T) {
+	var calls []string
+	r := NewRegistry()
+	r.RegisterLast(module{name: "usuarios", calls: &calls})
+	r.RegisterPurger(module{name: "planes", calls: &calls})
+
+	require.NoError(t, r.PurgeAccount(context.Background(), bson.NewObjectID()))
+	require.NoError(t, r.PurgeHistory(context.Background(), bson.NewObjectID()))
+
+	assert.Equal(t, []string{"planes:cuenta", "usuarios:cuenta", "planes:historial", "usuarios:historial"}, calls)
+}
