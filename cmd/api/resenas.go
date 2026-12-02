@@ -7,6 +7,7 @@ import (
 
 	"github.com/WhereverApp2026/wherever-backend/internal/consejos"
 	"github.com/WhereverApp2026/wherever-backend/internal/cupones"
+	"github.com/WhereverApp2026/wherever-backend/internal/eventos"
 	"github.com/WhereverApp2026/wherever-backend/internal/ia"
 	"github.com/WhereverApp2026/wherever-backend/internal/imagenes"
 	"github.com/WhereverApp2026/wherever-backend/internal/moderacion"
@@ -15,9 +16,11 @@ import (
 	"github.com/WhereverApp2026/wherever-backend/internal/postales"
 	"github.com/WhereverApp2026/wherever-backend/internal/privacidad"
 	"github.com/WhereverApp2026/wherever-backend/internal/reacciones"
+	"github.com/WhereverApp2026/wherever-backend/internal/reportesnegocio"
 	"github.com/WhereverApp2026/wherever-backend/internal/resenas"
 	"github.com/WhereverApp2026/wherever-backend/internal/shared/pagination"
 	"github.com/WhereverApp2026/wherever-backend/internal/usuarios"
+	"github.com/WhereverApp2026/wherever-backend/internal/usuarios/account"
 )
 
 // buildResenas arma check-ins y reseñas (nv-62) y registra su ARCO y su destino en la cola de
@@ -50,12 +53,17 @@ type iaClientes struct {
 	consejos   *consejos.Service
 	consejoDia int
 	panel      *panel.Service
+	eventos    *eventos.Service
+	reportes   *reportesnegocio.Service
+	perfil     *account.Service
 }
 
 // conectar da la guardia a los títulos de cupones (nv-61) y a las reseñas (nv-62): respuesta
 // sugerida y moderación del texto con los umbrales de `moderacion_reglas`; y a los textos de
 // postales y momentos (nv-63) y de los comentarios (nv-83); al consejo del día con su cupo
-// (IA_CONSEJO_DIA) y a la descripción del negocio (nv-75).
+// (IA_CONSEJO_DIA) y a la descripción del negocio (nv-75). nv-101 suma el texto de eventos,
+// de los reportes de negocios y de la descripción del perfil: cada uno gasta una llamada de la
+// guardia (IA_LIMITE_*). Sin guardia siguen como antes: sin modelo, el texto queda en revisión.
 func (c iaClientes) conectar(guardia *ia.Guardia, log *slog.Logger) {
 	c.consejos.WithIA(guardia, c.consejoDia)
 	c.panel.WithIA(guardia)
@@ -63,4 +71,7 @@ func (c iaClientes) conectar(guardia *ia.Guardia, log *slog.Logger) {
 	c.resenas.WithIA(guardia).WithModeracion(moderacion.New(nil, moderacion.NewTextoIA(guardia), c.moderacion, log), c.moderacion)
 	c.postales.WithModeracion(moderacion.New(nil, moderacion.NewTextoIA(guardia), c.moderacion, log), c.moderacion)
 	c.reacciones.WithModeracion(moderacion.New(nil, moderacion.NewTextoIA(guardia), c.moderacion, log), c.moderacion)
+	c.eventos.WithModeracion(moderacion.New(nil, moderacion.NewTextoIA(guardia), c.moderacion, log), c.moderacion)
+	c.reportes.WithModeracion(moderacion.New(nil, moderacion.NewTextoIA(guardia), c.moderacion, log))
+	c.perfil.WithModeracion(moderacion.New(nil, moderacion.NewTextoIA(guardia), c.moderacion, log))
 }

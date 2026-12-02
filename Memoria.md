@@ -1105,3 +1105,10 @@
 - Decisión: CSP propia con `middleware.PageCSP(script, estilo)`, que calcula los hashes del contenido embebido; el handler la pone sobre la estricta. Porqué: sin `unsafe-inline` ni CDN, y el hash no se desfasa al editar el script.
 - Decisión: compresión sin cambios. La página no lleva el token y el `POST` de descarga nunca estuvo excluido: devuelve datos personales, pero no refleja nada que controle un tercero (BREACH lo necesita).
 - A evitar: si editas el script o el estilo de `export_page.go`, no copies el hash a mano; si agregas otra página con script, usa `PageCSP`. Los enlaces enviados antes del despliegue siguen apuntando a `/exportacion`.
+
+## NV-101 — CLABE que no llega a Stripe y moderación de texto sin IA (2026-12-01)
+- Estado: rama `claude/nv-101-clabe-moderacion-71abc0`. Hallazgos de 7 días de logs: `cuenta_stripe_fallo` en cada conexión (Stripe responde `oauth_not_supported`) y «moderación sin resultado» en eventos, perfil, reportes y mensajes directos. Spec en Borrador con evidencia.
+- Decisión: se quitó completo el registro de la CLABE como cuenta externa (`CreateExternalAccount`, `RegistrarCuenta`, `WithCLABEs`, `WithDeposito`). Porqué: en Express la plataforma no puede crear cuentas externas; el banco lo captura el negocio en el registro de Stripe. La CLABE sigue cifrada y enmascarada (`cuenta_deposito`, estado `sin_verificar`).
+- Decisión: eventos, descripción del perfil y reportes moderan con `NewTextoIA(guardia)` en `iaClientes.conectar`; sin guardia, como antes. Cada uno gasta una llamada de `IA_LIMITE_MIN`/`IA_LIMITE_DIA`.
+- Decisión: mensajes directos con `moderacion.NewSoloReglas`: lo que pasa las reglas se aprueba sin `Falla` ni `WARN`. `New(nil, nil, …)` sigue significando «sin modelo = en revisión».
+- A evitar: antes de llamar una API de Stripe Connect, comprueba que el tipo de cuenta la admite (Express no deja a la plataforma tocar cuentas externas); el doble acepta lo que Stripe rechaza.

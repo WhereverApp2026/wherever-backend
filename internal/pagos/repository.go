@@ -278,13 +278,6 @@ func (r *Repository) EstadoCobros(ctx context.Context, account, estado string) e
 	return err
 }
 
-// CuentaRegistrada marca la cuenta de depósito como registrada en Stripe.
-func (r *Repository) CuentaRegistrada(ctx context.Context, negocio bson.ObjectID, externa string) error {
-	_, err := r.negocios.UpdateOne(ctx, bson.D{{Key: "_id", Value: negocio}, {Key: "cuenta_deposito", Value: bson.D{{Key: "$exists", Value: true}}}},
-		bson.D{{Key: "$set", Value: bson.D{{Key: "cuenta_deposito.estado", Value: "registrada"}, {Key: "cuenta_deposito.stripe_external_account_id", Value: externa}}}})
-	return err
-}
-
 func findAll[T any](ctx context.Context, col *mongo.Collection, filter bson.D, opts *options.FindOptionsBuilder) ([]T, error) {
 	cur, err := col.Find(ctx, filter, opts)
 	if err != nil {

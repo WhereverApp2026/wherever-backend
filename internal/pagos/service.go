@@ -28,11 +28,6 @@ type Negocios interface {
 	FindByID(ctx context.Context, id bson.ObjectID) (negocios.Business, error)
 }
 
-// CLABEs lee la CLABE cifrada del expediente (nv-55) para registrarla al conectar la cuenta.
-type CLABEs interface {
-	CuentaDeposito(ctx context.Context, negocio bson.ObjectID) (clabe, titular string, ok bool, err error)
-}
-
 // Config son los datos fijos del módulo.
 type Config struct {
 	// WebhookSecret firma los eventos (STRIPE_WEBHOOK_SECRET); vacío = webhook 503.
@@ -52,7 +47,6 @@ type Service struct {
 	idem     Idempotencia
 	reservas Reservas
 	negocios Negocios
-	clabes   CLABEs
 	cursor   *pagination.Signer
 	cfg      Config
 	loc      *time.Location
@@ -68,12 +62,6 @@ func NewService(repo *Repository, api StripeAPI, idem Idempotencia, res Reservas
 	}
 	return &Service{repo: repo, stripe: api, idem: idem, reservas: res, negocios: neg, cursor: cursor, cfg: cfg,
 		loc: negocios.MexicoCity(), log: log, now: time.Now}
-}
-
-// WithCLABEs conecta el expediente para registrar la CLABE al conectar la cuenta.
-func (s *Service) WithCLABEs(c CLABEs) *Service {
-	s.clabes = c
-	return s
 }
 
 // WithClock fija el reloj (pruebas del corte semanal).
@@ -414,8 +402,6 @@ func (s *Service) Conectar(ctx context.Context, cl *middleware.Claims, raw strin
 		if err := s.repo.SetCobros(ctx, b.ID, cobros); err != nil {
 			return ConectarResponse{}, errStore()
 		}
-		b.Cobros = &cobros
-		s.registrarGuardada(ctx, b)
 	}
 	base := strings.TrimRight(s.cfg.LinkBase, "/") + RutaRegreso
 	url, err := s.stripe.CreateAccountLink(ctx, cobros.StripeAccountID, base+"?resultado=reintentar", base+"?resultado=listo")
@@ -423,36 +409,6 @@ func (s *Service) Conectar(ctx context.Context, cl *middleware.Claims, raw strin
 		return ConectarResponse{}, errNoDisponible()
 	}
 	return ConectarResponse{URL: url}, nil
-}
-
-// registrarGuardada manda a Stripe la CLABE que el dueño guardó en el alta (nv-55).
-func (s *Service) registrarGuardada(ctx context.Context, b negocios.Business) {
-	if s.clabes == nil || b.CuentaDeposito == nil || b.CuentaDeposito.StripeExternalAccountID != "" {
-		return
-	}
-	clabe, titular, ok, err := s.clabes.CuentaDeposito(ctx, b.ID)
-	if err != nil || !ok {
-		return
-	}
-	if _, err := s.RegistrarCuenta(ctx, b, clabe, titular); err != nil {
-		s.log.Warn("pagos: la CLABE no se registró en Stripe", "evento", "cuenta_stripe_fallo", "dependencia", "stripe", "error", err.Error())
-	}
-}
-
-// RegistrarCuenta cumple alta.Deposito: registra la CLABE como cuenta externa. Sin cuenta de
-// Connect devuelve "" (se registra al conectar). La CLABE completa no se guarda aquí.
-func (s *Service) RegistrarCuenta(ctx context.Context, b negocios.Business, clabe, titular string) (string, error) {
-	if s.stripe == nil || b.Cobros == nil || b.Cobros.StripeAccountID == "" {
-		return "", nil
-	}
-	externa, err := s.stripe.CreateExternalAccount(ctx, b.Cobros.StripeAccountID, clabe, titular, "cuenta_externa:"+b.ID.Hex()+":"+clabe[len(clabe)-4:])
-	if err != nil {
-		return "", errors.New("stripe: " + mensajeStripe(err))
-	}
-	if err := s.repo.CuentaRegistrada(ctx, b.ID, externa); err != nil {
-		return "", err
-	}
-	return externa, nil
 }
 
 // Cobro es lo que recibe el negocio de una reserva pagada.

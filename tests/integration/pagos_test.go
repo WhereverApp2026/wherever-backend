@@ -277,10 +277,8 @@ func TestPagos_ConnectSaldoYCorteSemanal(t *testing.T) {
 	assert.Equal(t, negocios.CobrosActivo, got.Cobros.Estado)
 	assert.Equal(t, negocios.CobrosActivo, cobrosEnMios(t, env, token, b.ID.Hex()), "la app lo lee de Mis negocios (nv-98)")
 
-	// La CLABE se registra como cuenta externa (sin guardarla completa).
-	externa, err := env.Pagos.RegistrarCuenta(context.Background(), got, "002010077777777771", "Fonda SA")
-	require.NoError(t, err)
-	assert.NotEmpty(t, externa)
+	// Express no acepta cuentas externas de la plataforma: el banco lo captura Stripe (nv-101).
+	assert.Empty(t, env.Stripe.Calls(http.MethodPost, "/v1/accounts/"), "sin cuentas externas")
 
 	// Dos pagos aprobados de la semana pasada (uno con la mitad reembolsada) y el corte.
 	loc := negocios.MexicoCity()

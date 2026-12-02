@@ -157,9 +157,6 @@ func (s *Server) route(r *http.Request) (int, any) {
 	case "/v1/transfers":
 		return http.StatusOK, map[string]any{"id": s.next("tr"), "object": "transfer", "amount": amount, "destination": f.Get("destination")}
 	}
-	if strings.HasPrefix(path, "/v1/accounts/") && strings.HasSuffix(path, "/external_accounts") {
-		return s.externa(f)
-	}
 	return http.StatusNotFound, stripeError("resource_missing")
 }
 
@@ -170,18 +167,6 @@ func (s *Server) leerIntent(path string) (int, any) {
 		return http.StatusNotFound, stripeError("resource_missing")
 	}
 	return http.StatusOK, intentJSON(pi)
-}
-
-// externa registra la cuenta bancaria; responde solo los últimos 4.
-func (s *Server) externa(f url.Values) (int, any) {
-	numero := f.Get("external_account[account_number]")
-	if numero == "" {
-		numero = f.Get("account_number")
-	}
-	if len(numero) < 4 {
-		return http.StatusBadRequest, stripeError("parameter_missing")
-	}
-	return http.StatusOK, map[string]any{"id": s.next("ba"), "object": "bank_account", "last4": numero[len(numero)-4:]}
 }
 
 func metadata(f url.Values) map[string]string {

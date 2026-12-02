@@ -19,7 +19,6 @@ type StripeAPI interface {
 	CreateAccount(ctx context.Context, negocioID, idem string) (string, error)
 	CreateAccountLink(ctx context.Context, account, refreshURL, returnURL string) (string, error)
 	CreateTransfer(ctx context.Context, p TransferParams) (string, error)
-	CreateExternalAccount(ctx context.Context, account, clabe, titular, idem string) (string, error)
 }
 
 // IntentParams crea el PaymentIntent del anticipo.
@@ -169,20 +168,6 @@ func (c *Client) CreateTransfer(ctx context.Context, p TransferParams) (string, 
 		return "", err
 	}
 	return t.ID, nil
-}
-
-// CreateExternalAccount registra la CLABE como cuenta externa de la cuenta de Connect.
-func (c *Client) CreateExternalAccount(ctx context.Context, account, clabe, titular, idem string) (string, error) {
-	params := &stripe.BankAccountCreateParams{
-		Account: stripe.String(account), AccountNumber: stripe.String(clabe), AccountHolderName: stripe.String(titular),
-		Country: stripe.String("MX"), Currency: stripe.String(Moneda), DefaultForCurrency: stripe.Bool(true),
-	}
-	params.SetIdempotencyKey(idem)
-	b, err := c.sc.V1BankAccounts.Create(ctx, params)
-	if err != nil {
-		return "", err
-	}
-	return b.ID, nil
 }
 
 // ErrFirma es una firma ausente, mala o vieja.

@@ -13,7 +13,8 @@ import (
 )
 
 // buildEventos arma eventos, ferias y tianguis (nv-65): registra su ARCO y su destino en la
-// cola de nv-43. Como reseñas y postales, el texto sin modelo queda en revisión (fail-closed).
+// cola de nv-43. Como reseñas y postales, el texto sin modelo queda en revisión (fail-closed);
+// buildAsistente le conecta la guardia de IA si la hay (nv-101).
 // `fotos` es IMAGENES_URL: solo se aceptan fotos subidas con nv-45. Sin variables nuevas.
 func buildEventos(db *mongodriver.Database, places *negocios.Repository, cursor *pagination.Signer, fotos string, mods *moderacion.Service, registry *privacidad.Registry, log *slog.Logger) *eventos.Service {
 	repo := eventos.NewRepository(db)

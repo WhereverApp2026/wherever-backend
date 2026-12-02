@@ -228,6 +228,30 @@ func TestEventos_ModeracionYLimite(t *testing.T) {
 	assert.Equal(t, http.StatusTooManyRequests, status)
 }
 
+// nv-101: con la guardia de IA, un evento cuyo texto aprueba el modelo se publica directo;
+// antes todo evento quedaba en revisión porque no había moderador de texto.
+func TestEventos_ModeracionConIAPublicaElTextoAprobado(t *testing.T) {
+	s := newEventos(t, "ia101")
+	s.env.Eventos.WithModeracion(moderacion.New(nil, moderacion.NewTextoIA(s.env.Guardia), s.env.Moderacion, s.env.Log), s.env.Moderacion)
+	t.Cleanup(func() {
+		s.env.Eventos.WithModeracion(s.env.ModeradorEventos, s.env.Moderacion)
+		s.env.IA.Reset()
+	})
+	s.env.IA.Reset()
+	s.env.IA.Responder(`{"drogas":0,"sexual":0,"odio":0,"acoso":0,"spam":5}`)
+	manana := time.Now().Add(24 * time.Hour)
+
+	limpio := s.crear(t, s.merchant, eventoBody("Feria del elote nv101", s.negocio, manana, 0))
+	assert.False(t, limpio.EnRevision, "el modelo lo aprobó")
+	status, _, _ := eventoCall(t, s.app, http.MethodGet, eventosPath+"/"+limpio.ID, nil, "", "")
+	assert.Equal(t, http.StatusOK, status)
+	require.Len(t, s.env.IA.Peticiones(), 1, "una llamada de la guardia por evento")
+
+	s.env.IA.Responder(`{"drogas":0,"sexual":0,"odio":0,"acoso":0,"spam":60}`)
+	dudoso := s.crear(t, s.merchant, eventoBody("Promoción repetida nv101", s.negocio, manana, 0))
+	assert.True(t, dudoso.EnRevision, "dudoso para el modelo: a revisión")
+}
+
 func TestPrivacidadEventos_ExportarYBorrarCuenta(t *testing.T) {
 	s := newEventos(t, "arco")
 	manana := time.Now().Add(24 * time.Hour)
