@@ -57,7 +57,7 @@ func FuzzLinkToken(f *testing.F) {
 		u, err := url.Parse(raw)
 		require.NoError(t, err)
 		assert.Equal(t, "app.wherever.test", u.Host)
-		assert.Equal(t, "/exportacion", u.Path)
+		assert.Equal(t, ExportPagePath, u.Path)
 		assert.Empty(t, u.RawQuery, "el token nunca va en la consulta")
 		_, value, found := strings.Cut(raw, "#token=")
 		require.True(t, found)

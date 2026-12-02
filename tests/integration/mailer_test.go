@@ -183,7 +183,7 @@ func TestMailer_ExportNoticeSentAnd24hFromNotice(t *testing.T) {
 	assert.Equal(t, 1, res.Exported)
 	assert.Equal(t, 1, res.Notified)
 
-	msg := withLink(t, waitMail(t, lu, 2), "/exportacion")
+	msg := withLink(t, waitMail(t, lu, 2), mailer.ExportPagePath)
 	doc := exportDoc(t, env, userID)
 	require.NotNil(t, doc.NoticeSentAt)
 	assert.WithinDuration(t, doc.NoticeSentAt.Add(privacidad.DownloadWindow), doc.ExpiresAt, time.Second)
@@ -232,7 +232,7 @@ func TestMailer_ExportNoticeRetriedWithNewToken(t *testing.T) {
 	second, err := env.Job.RunOnce(context.Background())
 	require.NoError(t, err)
 	assert.Equal(t, 1, second.Notified)
-	msg := withLink(t, waitMail(t, lu, 2), "/exportacion")
+	msg := withLink(t, waitMail(t, lu, 2), mailer.ExportPagePath)
 	newToken := linkToken(t, msg)
 	assert.NotEqual(t, failedToken, newToken)
 
