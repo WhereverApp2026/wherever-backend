@@ -65,3 +65,15 @@ func TestLogger_LlaveDeGoogleDentroDeUnTextoSeOculta(t *testing.T) {
 	assert.NotContains(t, raw, fake)
 	assert.Contains(t, raw, "solicitud rechazada")
 }
+
+func TestLogger_LlaveDeORSDentroDeUnTextoSeOculta(t *testing.T) {
+	for _, fake := range []string{
+		"5b3ce3597851110001cf6248" + "0123456789abcdef0123456789abcdef",
+		"eyJvcmciOiI1YjNjZTM1OTc4NTExMTAwMDFjZjYyNDgi" + "LCJpZCI6ImFiYyIsImgiOiJtdXJtdXI2NCJ9",
+	} {
+		raw, _ := line(t, func(l *slog.Logger) { l.Warn("rutas", "error", "ORS rechazó "+fake+" en la llamada") })
+
+		assert.NotContains(t, raw, fake)
+		assert.Contains(t, raw, "en la llamada")
+	}
+}

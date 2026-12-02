@@ -71,6 +71,10 @@ const (
 	defaultIAEmbLimiteDia = 800
 	maxIAEmbLimiteDia     = 1000
 	jwtKeyPlaceholder     = "PLACEHOLDER"
+	// OpenRouteService (nv-102): el plan gratuito da 2000 rutas al día a la cuenta. El valor es
+	// por instancia; con las dos de AWS suman 1600, el 80 %.
+	defaultORSLimiteDia = 800
+	maxORSLimiteDia     = 2000
 )
 
 // Consejos del día con IA para toda la app (nv-75): deja al menos 340 de las 400 llamadas
@@ -148,6 +152,11 @@ const (
 	// KeyGoogleClientID es el cliente OAuth «Web» de Google que firma la audiencia de los
 	// id_token de Android e iOS (nv-72). No es secreto (va en la app), pero no se hardcodea.
 	KeyGoogleClientID = "GOOGLE_CLIENT_ID"
+	// Rutas con OpenRouteService (nv-102): llave secreta (SSM /wherever/dev/ORS_API_KEY), URL
+	// base solo para el doble de pruebas y llamadas por día de cada instancia.
+	KeyORSAPIKey    = "ORS_API_KEY" // #nosec G101 -- nombre de la variable, no su valor
+	KeyORSAPIURL    = "ORS_API_URL"
+	KeyORSLimiteDia = "ORS_LIMITE_DIA"
 )
 
 // DefaultImagenesRegion es la región del bucket y de Rekognition (nv-44, nv-45).
@@ -178,6 +187,7 @@ var optionalKeys = []string{
 	KeyImagenesBucket, KeyImagenesURL, KeyImagenesRegion,
 	KeyStripeSecretKey, KeyStripeWebhook, KeyStripeConnectWebhook, KeyStripeAPIURL,
 	KeyGoogleClientID,
+	KeyORSAPIKey, KeyORSAPIURL, KeyORSLimiteDia,
 }
 
 // Keys devuelve todas las claves que la configuración lee.
@@ -224,6 +234,34 @@ type Config struct {
 	// GoogleClientID valida la audiencia de POST /auth/google (nv-72); vacío = la ruta da 503.
 	// Opcional fuera de prod: su falta no tumba el arranque.
 	GoogleClientID string
+	// ORS son las rutas paso a paso (nv-102); sin llave GET /geo/ruta responde con la estimación.
+	ORS ORS
+}
+
+// ORS configura OpenRouteService (nv-102).
+type ORS struct {
+	APIKey string
+	// APIURL apunta al doble en pruebas; vacío = la API real.
+	APIURL string
+	// LimiteDia son las llamadas por día (UTC) de cada instancia; al llegar se estima la ruta.
+	LimiteDia int
+}
+
+// Enabled dice si hay llave.
+func (o ORS) Enabled() bool { return o.APIKey != "" }
+
+// validate: la llave no es un marcador, el límite cabe en la cuota gratuita y la URL no se
+// cambia en prod.
+func (o ORS) validate(env string) []error {
+	var errs []error
+	if strings.HasPrefix(o.APIKey, jwtKeyPlaceholder) {
+		errs = append(errs, fmt.Errorf("%s no puede ser el marcador de ejemplo; déjala vacía para estimar las rutas", KeyORSAPIKey))
+	}
+	errs = append(errs, validateLimit(KeyORSLimiteDia, o.LimiteDia, maxORSLimiteDia)...)
+	if o.APIURL != "" && env == EnvProd {
+		errs = append(errs, fmt.Errorf("%s no se cambia en prod", KeyORSAPIURL))
+	}
+	return errs
 }
 
 // IA es la configuración de la IA generativa (nv-26). Sin llave o sin modelo, la IA queda
@@ -326,6 +364,10 @@ func Load(getenv func(string) string) (Config, error) {
 			BaseURL:        strings.TrimSpace(getenv(KeyFCMURL)),
 		},
 		GoogleClientID: strings.TrimSpace(getenv(KeyGoogleClientID)),
+		ORS: ORS{
+			APIKey: strings.TrimSpace(getenv(KeyORSAPIKey)),
+			APIURL: strings.TrimRight(strings.TrimSpace(getenv(KeyORSAPIURL)), "/"),
+		},
 		Stripe: Stripe{
 			SecretKey:            strings.TrimSpace(getenv(KeyStripeSecretKey)),
 			WebhookSecret:        strings.TrimSpace(getenv(KeyStripeWebhook)),
@@ -375,6 +417,7 @@ func (c *Config) parseNumbers(getenv func(string) string) []error {
 		{KeyIAEmbLimiteMin, &c.IA.EmbLimiteMin, defaultIAEmbLimiteMin},
 		{KeyIAEmbLimiteDia, &c.IA.EmbLimiteDia, defaultIAEmbLimiteDia},
 		{KeyIAConsejoDia, &c.IA.ConsejoDia, defaultIAConsejoDia},
+		{KeyORSLimiteDia, &c.ORS.LimiteDia, defaultORSLimiteDia},
 	}
 	for _, item := range ints {
 		value, err := intOr(getenv(item.key), item.fallback)
@@ -467,6 +510,7 @@ func (c Config) validate() []error {
 	errs = append(errs, c.FCM.validate(c.Env)...)
 	errs = append(errs, c.Imagenes.validate(c.Env)...)
 	errs = append(errs, c.Stripe.validate(c.Env)...)
+	errs = append(errs, c.ORS.validate(c.Env)...)
 	if c.IsProd() && c.GoogleClientID == "" {
 		errs = append(errs, fmt.Errorf("en prod %s es obligatorio: sin él no se puede entrar con Google", KeyGoogleClientID))
 	}
