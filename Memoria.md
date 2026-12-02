@@ -1128,4 +1128,11 @@
 - Decisión: `transporte_publico`, sin llave, ORS caído/lento/429 o tope = 200 `fuente: estimada` (línea recta × 1,3, velocidades de los planes, `pasos: []`, geometría de los dos extremos); nunca 5xx.
 - Decisión: caché (1 h, llave a 4 decimales) y tope diario (`ORS_LIMITE_DIA`, 800 por instancia = 80 % con dos) en memoria por instancia. Porqué: en Redis serían 3 comandos más por ruta sin caché sobre la cuota de Upstash, y pasarse de ORS no cuesta: da 429 y se estima.
 - Pendiente (operación): crear la cuenta de ORS y cargar `/wherever/dev/ORS_API_KEY` (SecureString); se toma al reiniciar la API. Sin ella todo sale estimado.
+- A evitar (nv-103): si ORS vuelve a dar `fuente: estimada` con la llave cargada, mira `motivo` y `estado` del `WARN` `ruta_estimada`; un 410 es un dominio retirado, no la llave.
 - A evitar: no uses `/geo/direcciones` para rutas (reservada para buscar domicilios). Si una ruta nueva usa ORS, comparte este `rutas.Servicio`: el tope diario es por instancia, no por módulo.
+
+## NV-103 — Dominio nuevo de OpenRouteService (2026-12-02)
+- Estado: rama `nv-103-ors-heigit`. `rutas.ORSURL` pasa a `https://api.heigit.org/openrouteservice`; spec en Borrador con evidencia.
+- Causa: con la llave cargada, las rutas salían estimadas (`WARN ruta_estimada`, `motivo: proveedor`, `estado: 410`). HeiGIT retiró `api.openrouteservice.org` el 2026-11-24.
+- Decisión: mitigar primero sin desplegar con `/wherever/dev/ORS_API_URL` en SSM (el servidor es `staging`, donde se acepta). Porqué: dejaba las rutas reales el mismo día; con nv-103 desplegada el parámetro sobra.
+- A evitar: cargar un parámetro en SSM desde Git Bash sin `MSYS_NO_PATHCONV=1`; la ruta `/wherever/...` se reescribe a `C:/Program Files/Git/...` y AWS responde AccessDenied aunque la política lo permita.
