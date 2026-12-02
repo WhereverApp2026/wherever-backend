@@ -47,6 +47,7 @@ func (h *Handler) Routes(v1 fiber.Router, limiter *middleware.Limiter) {
 	g := v1.Group("/usuarios")
 	g.Get("/correo-disponible", limiter.Window("correo_disponible", emailLimit, minuteWindow), h.emailAvailable)
 	g.Post("/exportaciones/descargar", limiter.Window("exportacion_descarga", downloadLimit, minuteWindow), h.downloadExport)
+	g.Get("/exportaciones/pagina", exportPageHandler) // mailer.ExportPagePath (nv-99)
 
 	yo := g.Group("/yo", middleware.RequireAuth())
 	active := func(handler fiber.Handler) []fiber.Handler {

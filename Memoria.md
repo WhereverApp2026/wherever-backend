@@ -1099,6 +1099,13 @@
 - A evitar: una URL que se le da a Stripe o a un correo debe tener una ruta que la atienda; pruébala contra el servidor (`curl`), no solo en el doble.
 - Pendiente (app): pantalla de pago del anticipo (`POST /reservas/{id}/pago` + PaymentSheet + `GET /pagos/{id}/estado`). Sin ella, toda reserva con anticipo queda `bloqueada` y expira.
 
+## NV-99 — Página del enlace de «Exportar mis datos» (2026-12-01)
+- Estado: rama `claude/nv-99-pagina-exportacion-92a0d3`. El correo de la exportación llevaba a `{APP_LINK_BASE}/exportacion#token=…`, que en el servidor daba 404. Ahora va a `GET /api/v1/usuarios/exportaciones/pagina` (`mailer.ExportPagePath`). Spec en Borrador con evidencia.
+- Decisión: la página canjea el token con un script (el fragmento no llega al servidor) y solo al tocar «Descargar mis datos». Porqué: un precargador de enlaces del correo gastaría el token de un solo uso.
+- Decisión: CSP propia con `middleware.PageCSP(script, estilo)`, que calcula los hashes del contenido embebido; el handler la pone sobre la estricta. Porqué: sin `unsafe-inline` ni CDN, y el hash no se desfasa al editar el script.
+- Decisión: compresión sin cambios. La página no lleva el token y el `POST` de descarga nunca estuvo excluido: devuelve datos personales, pero no refleja nada que controle un tercero (BREACH lo necesita).
+- A evitar: si editas el script o el estilo de `export_page.go`, no copies el hash a mano; si agregas otra página con script, usa `PageCSP`. Los enlaces enviados antes del despliegue siguen apuntando a `/exportacion`.
+
 ## NV-100 — Gemini sin texto y vectores de negocios aprobados desde la app (2026-12-01)
 - Estado: rama `nv-100-ia-vectores`. Dos fallas del ML vistas en el servidor. Spec en Borrador con evidencia.
 - Falla 1: `(*Gemini).armar` siempre mandaba la parte del usuario; vacía viajaba como `{}` (omitempty) y Gemini daba 400 `required oneof field 'data'`. Rompía el consejo del día (todos `fuente: reglas`), el título de cupón sin descripción y la respuesta a una reseña sin comentario. Ahora el contexto y el texto solo entran si traen algo; sin ninguno va «Sin datos adicionales.». La huella de la caché no cambia.

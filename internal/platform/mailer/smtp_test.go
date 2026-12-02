@@ -73,7 +73,7 @@ func TestRender_WithoutNameAndWithHTMLInTheName(t *testing.T) {
 
 func TestLinks_TokenGoesInTheFragment(t *testing.T) {
 	links := NewLinks("https://wherever.test/app/")
-	for kind, path := range map[Kind]string{KindExport: "/exportacion"} {
+	for kind, path := range map[Kind]string{KindExport: ExportPagePath} {
 		u, err := links.URL(kind, "abc-_123")
 		require.NoError(t, err)
 		assert.Equal(t, "https://wherever.test/app"+path+"#token=abc-_123", u)

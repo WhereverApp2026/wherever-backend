@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -355,4 +356,23 @@ func mustCount(t *testing.T, env *authtest.Env) int64 {
 	n, err := env.Mongo.DB().Collection(ciudades.Collection).CountDocuments(context.Background(), bson.D{})
 	require.NoError(t, err)
 	return n
+}
+
+// La página del enlace de «Exportar mis datos» es pública, no se guarda y solo deja correr su
+// propio script, que canjea el token con la API de descarga (nv-99).
+func TestUsuarios_PaginaDeExportacion(t *testing.T) {
+	env := authEnv(t)
+	resp := sendJSON(t, env.App(), http.MethodGet, mailer.ExportPagePath, nil, "")
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Contains(t, resp.Header.Get(fiber.HeaderContentType), "text/html")
+	assert.Equal(t, "no-store", resp.Header.Get(fiber.HeaderCacheControl))
+	csp := resp.Header.Get(fiber.HeaderContentSecurityPolicy)
+	assert.Contains(t, csp, "script-src 'sha256-")
+	assert.Contains(t, csp, "connect-src 'self'")
+	assert.Contains(t, csp, "frame-ancestors 'none'")
+	assert.NotContains(t, csp, "unsafe-inline")
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	assert.Contains(t, string(body), "Descargar mis datos")
+	assert.Contains(t, string(body), "/api/v1/usuarios/exportaciones/descargar")
 }

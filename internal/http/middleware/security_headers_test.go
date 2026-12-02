@@ -70,6 +70,16 @@ func TestSecurityHeaders_SetBeforeNext(t *testing.T) {
 	assert.Equal(t, "max-age=31536000; includeSubDomains", resp.Header.Get("Strict-Transport-Security"))
 }
 
+func TestPageCSP_OnlyTheEmbeddedScriptAndStyle(t *testing.T) {
+	// sha256("a") y sha256("b") en base64.
+	csp := middleware.PageCSP("a", "b")
+
+	assert.Equal(t, "default-src 'none'; script-src 'sha256-ypeBEsobvcr6wjGzmiPcTaeG7/gUfE5yuYB3ha/uSLs='; "+
+		"style-src 'sha256-PiPoFgA5WUoziU9lZOGxNIu9egCI1CxKy3PurtWcAJ0='; connect-src 'self'; "+
+		"base-uri 'none'; form-action 'none'; frame-ancestors 'none'", csp)
+	assert.NotContains(t, csp, "unsafe")
+}
+
 func TestRequestID_UniquePerRequest(t *testing.T) {
 	app := newTestApp(true, discardLogger())
 	app.Get("/x", okHandler)
