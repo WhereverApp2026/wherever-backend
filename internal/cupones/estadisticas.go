@@ -112,8 +112,9 @@ func contextoTitulo(categoria string, r SugerirRequest) string {
 	return fmt.Sprintf("Categoría: %s. Tipo de cupón: %s. Valor: %s.", categoria, r.Tipo, valor)
 }
 
-// Sugerir pide a la IA un título para el cupón. Sin IA, tope o límite global = 503; el
-// límite del usuario (rate:ia_usuario) = 429.
+// Sugerir pide a la IA un título para el cupón. Sin IA, tope o límite global = 503 (esperado:
+// WARN, no ERROR); el límite del usuario (rate:ia_usuario) = 429. Cualquier otra falla de la IA
+// (proveedor, tiempo o salida inválida) responde el título de plantilla (nv-100).
 func (s *Service) Sugerir(ctx context.Context, cl *middleware.Claims, rawNegocio string, r SugerirRequest) (SugerenciaResponse, error) {
 	b, me, err := s.negocioPropio(ctx, cl, rawNegocio)
 	if err != nil {
@@ -123,17 +124,49 @@ func (s *Service) Sugerir(ctx context.Context, cl *middleware.Claims, rawNegocio
 		return SugerenciaResponse{}, invalid("valor", err.Error())
 	}
 	if s.ia == nil {
-		return SugerenciaResponse{}, apperr.Unavailable("ia_no_disponible")
+		return SugerenciaResponse{}, apperr.Unavailable("ia_no_disponible").AsExpected()
 	}
 	var t tituloIA
 	pet := ia.Peticion{Instrucciones: instruccionesTitulo, Contexto: contextoTitulo(b.Category, r), TextoUsuario: r.Descripcion, Esquema: esquemaTitulo, MaxTokens: 60}
 	if _, err := s.ia.GenerarValidado(ia.ConUsuario(ctx, me), pet, &t); err != nil {
 		var lim *ia.LimiteUsuarioError
-		if errors.As(err, &lim) {
+		switch {
+		case errors.As(err, &lim):
 			return SugerenciaResponse{}, apperr.RateLimited(lim.RetryAfter())
+		case errors.Is(err, ia.ErrTope), errors.Is(err, ia.ErrLimiteGlobal):
+			s.log.Warn("cupones: sin título sugerido", "evento", "cupones_titulo_ia_fallo", "error", err.Error())
+			return SugerenciaResponse{}, apperr.Unavailable("ia_no_disponible").AsExpected()
 		}
-		s.log.Warn("cupones: sin título sugerido", "evento", "cupones_titulo_ia_fallo", "error", err.Error())
-		return SugerenciaResponse{}, apperr.Unavailable("ia_no_disponible")
+		s.log.Warn("cupones: título de plantilla", "evento", "cupones_titulo_ia_fallo", "fuente", "plantilla", "error", err.Error())
+		return SugerenciaResponse{Titulo: TituloPlantilla(r.Tipo, r.Valor)}, nil
 	}
 	return SugerenciaResponse(t), nil
+}
+
+// tituloGenerico es la plantilla cuando la cifra parecería un teléfono al anonimizador.
+const tituloGenerico = "Descuento en tu visita"
+
+// TituloPlantilla es el título cuando la IA falla: sale solo del tipo y el valor ya validados,
+// cabe en 40 caracteres y no trae nada que el anonimizador quite.
+func TituloPlantilla(tipo string, valor *int64) string {
+	t := plantillaDe(tipo, valor)
+	if ia.Anonimizar(t) != t {
+		return tituloGenerico
+	}
+	return t
+}
+
+func plantillaDe(tipo string, valor *int64) string {
+	switch {
+	case tipo == TipoPorcentaje && valor != nil:
+		return fmt.Sprintf("%d%% de descuento", *valor)
+	case tipo == TipoMonto && valor != nil && *valor%100 == 0:
+		return fmt.Sprintf("$%d de descuento", *valor/100)
+	case tipo == TipoMonto && valor != nil:
+		return fmt.Sprintf("$%d.%02d de descuento", *valor/100, *valor%100)
+	case tipo == TipoDosPorUno:
+		return "2x1 en tu visita"
+	default:
+		return "Regalo en tu visita"
+	}
 }

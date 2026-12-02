@@ -164,12 +164,23 @@ func postGemini(ctx context.Context, cliente *http.Client, endpoint, apiKey stri
 	return datos, duracion, nil
 }
 
+// sinDatos va como única parte cuando no hay contexto ni texto del usuario: Gemini rechaza con
+// 400 un turno sin partes o con una parte sin `text` (nv-100).
+const sinDatos = "Sin datos adicionales."
+
+// armar arma el cuerpo. Una parte vacía viaja como `{}` (por el omitempty) y Gemini la rechaza
+// con 400, así que el contexto y el texto del usuario solo entran si traen algo.
 func (g *Gemini) armar(pet Peticion) geminiPeticion {
 	partes := make([]geminiParte, 0, 2)
-	if pet.Contexto != "" {
+	if strings.TrimSpace(pet.Contexto) != "" {
 		partes = append(partes, geminiParte{Text: pet.Contexto})
 	}
-	partes = append(partes, geminiParte{Text: Anonimizar(pet.TextoUsuario)})
+	if texto := Anonimizar(pet.TextoUsuario); strings.TrimSpace(texto) != "" {
+		partes = append(partes, geminiParte{Text: texto})
+	}
+	if len(partes) == 0 {
+		partes = append(partes, geminiParte{Text: sinDatos})
+	}
 	maxTokens := pet.MaxTokens
 	if maxTokens <= 0 {
 		maxTokens = geminiMaxTokens

@@ -54,14 +54,25 @@ func (s *Service) WithCache(c *cache.Cache) *Service {
 	return s
 }
 
-// Embeddings rehace los vectores de significado desactualizados (nv-50). Si falla, la
-// importación sale igual: sin vectores responde el motor de reglas.
+// Embeddings rehace los vectores de significado desactualizados (nv-50): todo el catálogo al
+// importar y un solo negocio al aprobarlo, editarlo, pausarlo o darlo de baja (nv-100). Si
+// falla, la petición sale igual: sin vectores responde el motor de reglas.
 type Embeddings interface {
 	Refrescar(ctx context.Context) error
+	RefrescarNegocio(ctx context.Context, id bson.ObjectID) error
 }
 
-// plazoEmbeddings acota cuánto espera la importación a los vectores.
-const plazoEmbeddings = 30 * time.Second
+// Vectores pone al día el vector de un negocio; lo cumple *Service. Lo usan el alta y el panel.
+type Vectores interface {
+	RefrescarVector(ctx context.Context, id bson.ObjectID)
+}
+
+// plazoEmbeddings acota cuánto espera la importación a los vectores; plazoVector, la
+// aprobación o la edición de un negocio (a lo más una llamada al proveedor).
+const (
+	plazoEmbeddings = 30 * time.Second
+	plazoVector     = 10 * time.Second
+)
 
 // WithEmbeddings activa el recálculo de vectores al importar; sin llamarla no se calculan.
 func (s *Service) WithEmbeddings(e Embeddings) *Service {
@@ -239,6 +250,20 @@ func randomQR() (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(buf), nil
+}
+
+// RefrescarVector pone al día el vector de un negocio (nv-100). Usa su propio plazo y no la
+// cancelación de la petición; una falla solo se registra y nunca cambia la respuesta: el
+// siguiente recálculo o importación lo vuelve a intentar.
+func (s *Service) RefrescarVector(ctx context.Context, id bson.ObjectID) {
+	if s.emb == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), plazoVector)
+	defer cancel()
+	if err := s.emb.RefrescarNegocio(ctx, id); err != nil {
+		s.log.WarnContext(ctx, "embeddings: vector del negocio sin actualizar; responde el motor de reglas", "evento", "vector_sin_actualizar", "error", err.Error())
+	}
 }
 
 // refreshEmbeddings rehace los vectores tras una importación con cambios. Usa su propio plazo

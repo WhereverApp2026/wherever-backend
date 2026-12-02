@@ -47,6 +47,7 @@ type Service struct {
 	menu         *menu.Repository
 	exp          Expediente
 	fichas       alta.Fichas
+	vectores     negocios.Vectores
 	observadores negocios.Observadores
 	fuentes      negocios.PanelFuente
 	futuras      negocios.ReservasFuturas
@@ -71,6 +72,13 @@ func NewService(repo *negocios.Repository, m *menu.Repository, exp Expediente, f
 		zona = time.UTC
 	}
 	return &Service{repo: repo, menu: m, exp: exp, fichas: fichas, notifier: notificaciones.Noop{}, zona: zona, plazo: PlazoFuente, log: log, now: time.Now}
+}
+
+// WithVectores conecta el vector de significado (nv-100): se rehace al cambiar descripción o
+// giro y se borra o vuelve con la pausa, la reanudación y la baja.
+func (s *Service) WithVectores(v negocios.Vectores) *Service {
+	s.vectores = v
+	return s
 }
 
 // WithObservadores registra quién se entera de pausas y bajas (nv-59, nv-61).
@@ -168,11 +176,15 @@ func noEliminado() bson.E {
 }
 
 // despues invalida la ficha y avisa a los observadores; un observador que falla deja el aviso
-// pendiente para el trabajo nocturno y no revierte nada.
+// pendiente para el trabajo nocturno y no revierte nada. Con un evento (pausa, reanudación o
+// baja) también pone al día el vector de significado (nv-100).
 func (s *Service) despues(ctx context.Context, id bson.ObjectID, evento string) {
 	ctx = context.WithoutCancel(ctx)
 	if s.fichas != nil {
 		s.fichas.InvalidarFicha(ctx, id.Hex())
+	}
+	if evento != "" {
+		s.refrescarVector(ctx, id)
 	}
 	if evento == "" || len(s.observadores) == 0 {
 		return
@@ -322,7 +334,17 @@ func (s *Service) Perfil(ctx context.Context, claims *middleware.Claims, id stri
 		return PerfilResponse{}, errStore()
 	}
 	s.despues(ctx, nb.ID, "")
+	if req.Descripcion != nil || req.Categoria != nil {
+		s.refrescarVector(ctx, nb.ID)
+	}
 	return perfilResponse(nb), nil
+}
+
+// refrescarVector pone al día el vector del negocio; nunca cambia la respuesta.
+func (s *Service) refrescarVector(ctx context.Context, id bson.ObjectID) {
+	if s.vectores != nil {
+		s.vectores.RefrescarVector(ctx, id)
+	}
 }
 
 // perfilSet arma el `$set` de los campos que se aplican al momento y sus errores.

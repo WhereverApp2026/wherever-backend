@@ -54,11 +54,11 @@ func buildAlta(cfg config.Config, db *mongodriver.Database, repo *negocios.Repos
 	}
 	exp := expediente.NewService(expediente.NewRepository(db), llavero, privado, log)
 	privacy := expediente.NewPrivacy(exp)
-	registry.RegisterPurger(alta.NewPrivacy(repo, fichas).WithObservadores(res.observadores))
+	registry.RegisterPurger(alta.NewPrivacy(repo, fichas).WithObservadores(res.observadores).WithVectores(fichas))
 	registry.RegisterPurger(privacy)
 	registry.RegisterExporter(privacy)
 	svc := alta.NewService(repo, exp, users, cursor, alta.Config{AvisoVersion: cfg.VersionApp.Aviso}, log).
-		WithFichas(fichas).WithNotifier(notifier).WithDeposito(res.pagos)
+		WithFichas(fichas).WithVectores(fichas).WithNotifier(notifier).WithDeposito(res.pagos)
 	// Al conectar la cuenta de Stripe (nv-60) se registra la CLABE que el dueño ya guardó.
 	res.pagos.WithCLABEs(pagos.CLABEsDe(exp))
 	var fotos alta.Imagenes
@@ -86,7 +86,7 @@ func buildPanel(db *mongodriver.Database, repo *negocios.Repository, fichas *neg
 	if a.fotos != nil {
 		menuSvc.WithImagenes(a.fotos)
 	}
-	svc := panel.NewService(repo, menuRepo, a.exp, fichas, log).WithObservadores(res.observadores).WithNotifier(notifier).
+	svc := panel.NewService(repo, menuRepo, a.exp, fichas, log).WithVectores(fichas).WithObservadores(res.observadores).WithNotifier(notifier).
 		WithFuentes(negocios.PanelFuente{Reservas: res.svc, Cupones: res.cupones, Resenas: reviews}).WithReservasFuturas(res.svc)
 	if images != nil {
 		svc.WithImagenes(images)

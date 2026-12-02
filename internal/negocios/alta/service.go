@@ -61,6 +61,7 @@ type Service struct {
 	cuentas  Cuentas
 	imagenes Imagenes
 	fichas   Fichas
+	vectores negocios.Vectores
 	notifier notificaciones.Notifier
 	deposito Deposito
 	texto    negocios.TextoProhibido
@@ -99,6 +100,13 @@ func (s *Service) WithImagenes(i Imagenes) *Service {
 // WithFichas conecta la invalidación de la ficha pública.
 func (s *Service) WithFichas(f Fichas) *Service {
 	s.fichas = f
+	return s
+}
+
+// WithVectores conecta el vector de significado (nv-100): al aprobar un negocio o sus cambios
+// de nombre se calcula; sin llamarla, el negocio espera al siguiente recálculo.
+func (s *Service) WithVectores(v negocios.Vectores) *Service {
+	s.vectores = v
 	return s
 }
 
@@ -539,8 +547,8 @@ func cambiosDeDecision(decision, motivo string, rev negocios.Revision) (bson.D, 
 		{Key: "paso_alta", Value: negocios.StepComplete}, {Key: "revision", Value: rev}}, negocios.StatusApproved
 }
 
-// despuesDeDecidir programa el borrado de la INE a 90 días, invalida la ficha si se aprobó y
-// avisa al dueño. Nada de esto cambia la respuesta: la decisión ya quedó.
+// despuesDeDecidir programa el borrado de la INE a 90 días, invalida la ficha si se aprobó,
+// avisa al dueño y, si se aprobó, calcula su vector (nv-100). Nada de esto cambia la respuesta: la decisión ya quedó.
 func (s *Service) despuesDeDecidir(ctx context.Context, b negocios.Business, resultado string, revisado time.Time) {
 	if err := s.exp.ProgramarBorrado(ctx, b.ID, revisado); err != nil {
 		s.log.ErrorContext(ctx, "alta: borrado de la INE sin programar", "evento", "retencion_sin_programar")
@@ -549,6 +557,16 @@ func (s *Service) despuesDeDecidir(ctx context.Context, b negocios.Business, res
 		s.fichas.InvalidarFicha(ctx, b.ID.Hex())
 	}
 	s.notifier.Emit(ctx, b.OwnerID, KindRevisado, map[string]string{"negocio_id": b.ID.Hex(), "resultado": resultado})
+	if resultado == negocios.StatusApproved {
+		s.refrescarVector(ctx, b.ID)
+	}
+}
+
+// refrescarVector calcula el vector del negocio si cambió; nunca cambia la respuesta.
+func (s *Service) refrescarVector(ctx context.Context, id bson.ObjectID) {
+	if s.vectores != nil {
+		s.vectores.RefrescarVector(ctx, id)
+	}
 }
 
 // decidirCambios aplica o descarta nombre, dirección, ubicación o datos de nv-90 de un negocio aprobado
@@ -586,5 +604,8 @@ func (s *Service) decidirCambios(ctx context.Context, b negocios.Business, versi
 		data["motivo"] = motivo
 	}
 	s.notifier.Emit(ctx, b.OwnerID, KindRevisado, data)
+	if decision == DecisionAprobar {
+		s.refrescarVector(ctx, b.ID)
+	}
 	return negocioResponse(nb), nil
 }

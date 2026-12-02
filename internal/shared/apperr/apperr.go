@@ -96,6 +96,9 @@ type Error struct {
 	// Code sustituye el `codigo` público del tipo cuando la app necesita distinguir el caso
 	// (p. ej. 403 `solicitud_restringida`, nv-82); vacío = el del tipo.
 	Code string
+	// Expected marca un 5xx que la spec define a propósito (p. ej. 503 `ia_no_disponible` por
+	// tope de gasto, nv-100): se registra como WARN y no alimenta la alarma de errores.
+	Expected bool
 }
 
 func (e *Error) Error() string { return e.PublicCode() + ": " + e.Message }
@@ -111,6 +114,12 @@ func (e *Error) PublicCode() string {
 // WithCode fija un `codigo` público propio sin cambiar el estado HTTP del tipo.
 func (e *Error) WithCode(code string) *Error {
 	e.Code = code
+	return e
+}
+
+// AsExpected marca el error como un caso previsto por la spec (ver Expected).
+func (e *Error) AsExpected() *Error {
+	e.Expected = true
 	return e
 }
 
