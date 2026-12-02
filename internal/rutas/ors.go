@@ -12,8 +12,9 @@ import (
 	"time"
 )
 
-// ORSURL es la API pública de OpenRouteService.
-const ORSURL = "https://api.openrouteservice.org"
+// ORSURL es la API pública de OpenRouteService. HeiGIT la movió aquí: `api.openrouteservice.org`
+// responde 410 desde el 2026-11-24 (spec nv-103).
+const ORSURL = "https://api.heigit.org/openrouteservice"
 
 // Plazo es el tiempo máximo de una consulta a ORS (spec nv-102).
 const Plazo = 5 * time.Second

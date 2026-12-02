@@ -39,7 +39,7 @@ Secretos en Parameter Store (SecureString; nunca en Git ni en Terraform). Ruta `
 | `HIDE_INTERNALS` | `true`: servidor público, sin `detalle` ni sondas (nv-15) |
 | `CORS_ALLOWED_ORIGIN`, `SMTP_*`, `MAIL_FROM`, `APP_LINK_BASE` | opcionales |
 | `GOOGLE_CLIENT_ID` | String, opcional: client ID del cliente OAuth «Aplicación web» del proyecto de Firebase. Sin él la API arranca y `POST /auth/google` responde 503; la API lo lee al reiniciar (nv-72) |
-| `ORS_API_KEY` | SecureString, opcional: llave de OpenRouteService (plan gratuito, 2000 rutas al día). Sin ella `GET /geo/ruta` responde `fuente: estimada`; la API la lee al reiniciar (nv-102). `ORS_LIMITE_DIA` (String, 800 por instancia) solo si cambia la cuota |
+| `ORS_API_KEY` | SecureString, opcional: llave de OpenRouteService (plan gratuito, 2000 rutas al día). Sin ella `GET /geo/ruta` responde `fuente: estimada`; la API la lee al reiniciar (nv-102). `ORS_LIMITE_DIA` (String, 800 por instancia) solo si cambia la cuota. `ORS_API_URL` no hace falta: el código ya usa `https://api.heigit.org/openrouteservice` (nv-103) |
 | `APP_VERSION_MINIMA`, `APP_VERSION_ACTUAL` | String, semver `X.Y.Z`; la mínima en `0.0.0` no bloquea a nadie y nunca es mayor que la actual (nv-16) |
 | `TERMINOS_VERSION`, `AVISO_VERSION` | String; `2026-10` y `2026-11` hoy (nv-16) |
 | `MODO_MANTENIMIENTO` | String, `false`; ver [Mantenimiento](#mantenimiento-spec-nv-16) |
