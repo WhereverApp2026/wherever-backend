@@ -26,7 +26,7 @@ func TestNewFriendCode_EightUnambiguousChars(t *testing.T) {
 
 func TestCanSignIn(t *testing.T) {
 	assert.True(t, User{Status: StatusActive}.CanSignIn())
-	assert.True(t, User{Status: StatusPendingDeletion}.CanSignIn(), "entra para cancelar el borrado")
+	assert.False(t, User{Status: StatusPendingDeletion}.CanSignIn(), "con el borrado en curso ya no entra (nv-104)")
 	assert.False(t, User{Status: StatusBlocked}.CanSignIn())
 	assert.False(t, User{}.CanSignIn())
 }

@@ -36,7 +36,6 @@ const (
 	MaxRefreshTTL           = 30 * 24 * time.Hour
 	MinPhoneKeyBytes        = 32
 	MinCursorKeyBytes       = 32
-	MaxArcoGraceDays        = 30
 	// DefaultJobHour es la madrugada de America/Mexico_City; un servidor que se apaga de noche la cambia.
 	DefaultJobHour     = 3
 	maxJobHour         = 23
@@ -105,7 +104,6 @@ const (
 	KeyJWTRefreshTTL    = "JWT_REFRESH_TTL"
 	KeyPhoneHMACKey     = "PHONE_HMAC_KEY"
 	KeyCursorHMACKey    = "CURSOR_HMAC_KEY"
-	KeyArcoGraceDays    = "ARCO_DIAS_GRACIA"
 	KeySMTPHost         = "SMTP_HOST"
 	KeySMTPPort         = "SMTP_PORT"
 	KeySMTPUser         = "SMTP_USER"
@@ -176,7 +174,7 @@ var requiredKeys = []string{
 
 var optionalKeys = []string{
 	KeyPort, KeyCORSOrigin, KeyTrustedProxies, KeyTrustedProxyHops, KeyBodyLimit, KeyRequestTimeout, KeyRateLimitGlobal, KeyRateLimitWrites,
-	KeyJWTAccessTTL, KeyJWTRefreshTTL, KeyArcoGraceDays,
+	KeyJWTAccessTTL, KeyJWTRefreshTTL,
 	KeySMTPHost, KeySMTPPort, KeySMTPUser, KeySMTPPassword, KeySMTPTLS, KeyMailFrom,
 	KeyMailTimeout, KeyMailWorkers, KeyMailQueueSize, KeyAppLinkBase,
 	KeyJobHour, KeyHideInternals,
@@ -209,7 +207,6 @@ type Config struct {
 	RefreshTTL        time.Duration
 	PhoneHMACKey      []byte
 	CursorHMACKey     []byte
-	ArcoGraceDays     int
 	Mail              Mail
 	CORSAllowedOrigin string
 	TrustedProxies    []string
@@ -405,7 +402,6 @@ func (c *Config) parseNumbers(getenv func(string) string) []error {
 		{KeyBodyLimit, &c.BodyLimit, MaxBodyLimit},
 		{KeyRateLimitGlobal, &c.RateLimitGlobal, DefaultRateGlobal},
 		{KeyRateLimitWrites, &c.RateLimitWrites, DefaultRateWrites},
-		{KeyArcoGraceDays, &c.ArcoGraceDays, MaxArcoGraceDays},
 		{KeySMTPPort, &c.Mail.SMTPPort, defaultSMTPPort},
 		{KeyMailWorkers, &c.Mail.Workers, defaultMailWorkers},
 		{KeyMailQueueSize, &c.Mail.QueueSize, defaultMailQueue},
@@ -544,10 +540,6 @@ func (c Config) validateTTLs() []error {
 	}
 	if c.RefreshTTL <= 0 || c.RefreshTTL > MaxRefreshTTL {
 		errs = append(errs, fmt.Errorf("%s debe ser positivo y no mayor a %s", KeyJWTRefreshTTL, MaxRefreshTTL))
-	}
-	// Hoja A1: la cuenta se borra 30 días después de pedirlo; se puede acortar, no alargar.
-	if c.ArcoGraceDays < 1 || c.ArcoGraceDays > MaxArcoGraceDays {
-		errs = append(errs, fmt.Errorf("%s debe estar entre 1 y %d", KeyArcoGraceDays, MaxArcoGraceDays))
 	}
 	return errs
 }

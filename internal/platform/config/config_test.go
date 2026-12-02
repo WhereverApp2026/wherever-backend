@@ -61,7 +61,6 @@ func TestLoad_RejectsInvalidValues(t *testing.T) {
 		"llave de teléfono corta":  {config.KeyPhoneHMACKey: "corta"},
 		"llave de cursor corta":    {config.KeyCursorHMACKey: "corta"},
 		"llave de cursor marcador": {config.KeyCursorHMACKey: "PLACEHOLDER_MIN_32_BYTES_xxxxxxxxxxxxx"},
-		"gracia mayor a 30 días":   {config.KeyArcoGraceDays: "45"},
 	}
 	for name, overrides := range cases {
 		t.Run(name, func(t *testing.T) {

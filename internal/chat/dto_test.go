@@ -100,11 +100,14 @@ func TestNewView_ReaccionesYBorrado(t *testing.T) {
 	assert.Equal(t, "Ana", v.Author.Name)
 	assert.Equal(t, []ReactionView{{Emoji: "👍", Total: 1}, {Emoji: "🎉", Total: 2, Mine: true}}, v.Reactions)
 
-	// Autor inactivo: sin persona. Borrado: sin texto ni reacciones.
+	// Autor inactivo o borrado (nv-104): «Usuario de Wherever» sin id ni foto. Borrado: sin texto ni reacciones.
 	now := time.Now()
 	m.DeletedAt = &now
 	v = newView(m, me, nil)
-	assert.Nil(t, v.Author)
+	assert.Equal(t, &Author{Name: "Usuario de Wherever"}, v.Author)
+	raw, err := json.Marshal(v.Author)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"nombre":"Usuario de Wherever"}`, string(raw), "sin id navegable")
 	assert.True(t, v.Deleted)
 	assert.Empty(t, v.Text)
 	assert.Empty(t, v.Reactions)

@@ -247,9 +247,11 @@ func build(t testing.TB, client *platformmongo.Client, rdb *goredis.Client, cfg 
 	mods := moderacion.NewService(modRepo, cursor, log)
 	images := imagenestest.Build(t, client.DB(), mods, log)
 	registry := privacidad.NewRegistry()
-	for _, p := range []privacidad.Purger{images.Privacy, auth.NewPrivacy(authRepo), exports, iaUses, planPrivacy, recomendaciones.NewPrivacy(recoRepo), busquedas.NewPrivacy(searchRepo), amistades.NewPrivacy(friendRepo), chat.NewPrivacy(chatRepo, groupRepo), grupos.NewPrivacy(groupRepo), votaciones.NewPrivacy(voteRepo), notificaciones.NewPrivacy(notifRepo), sincronizacion.NewPrivacy(syncRepo, syncActions), grafo.NewPrivacy(graph), usuarios.NewConsentPrivacy(consentRepo), moderacion.NewPrivacy(modRepo), favoritos.NewPrivacy(favRepo), account.NewPrivacy(users)} {
+	for _, p := range []privacidad.Purger{images.Privacy, auth.NewPrivacy(authRepo), exports, iaUses, planPrivacy, recomendaciones.NewPrivacy(recoRepo), busquedas.NewPrivacy(searchRepo), amistades.NewPrivacy(friendRepo), chat.NewPrivacy(chatRepo, groupRepo), grupos.NewPrivacy(groupRepo), votaciones.NewPrivacy(voteRepo), notificaciones.NewPrivacy(notifRepo), sincronizacion.NewPrivacy(syncRepo, syncActions), grafo.NewPrivacy(graph), usuarios.NewConsentPrivacy(consentRepo), moderacion.NewPrivacy(modRepo), favoritos.NewPrivacy(favRepo)} {
 		registry.RegisterPurger(p)
 	}
+	// El documento del usuario se borra al final y solo si todo lo demás salió bien (nv-104).
+	registry.RegisterLast(account.NewPrivacy(users))
 	registry.RegisterExporter(account.NewPrivacy(users))
 	registry.RegisterExporter(auth.NewPrivacy(authRepo))
 	registry.RegisterExporter(planPrivacy)
@@ -362,9 +364,10 @@ func build(t testing.TB, client *platformmongo.Client, rdb *goredis.Client, cfg 
 	// testutil.Config no fija IA_CONSEJO_DIA: se usa el valor por defecto de producción.
 	tips := consejos.NewService(consejos.NewRepository(client.DB()), businessRepo, log).WithIA(guardia, consejos.CupoPorOmision)
 	acc, err := account.NewService(users, svc, cities, exports, registry,
-		account.Config{PhoneHMACKey: cfg.PhoneHMACKey, GraceDays: cfg.ArcoGraceDays}, log)
+		account.Config{PhoneHMACKey: cfg.PhoneHMACKey}, log)
 	require.NoError(t, err)
-	acc.WithConsents(consentRepo, account.Versions{Terms: cfg.VersionApp.Terminos, Notice: cfg.VersionApp.Aviso}).WithRetiroDatosNegocio(expPrivacy).WithModeracion(moderacion.New(nil, nil, mods, log)).WithConciliador(badges)
+	acc.WithConsents(consentRepo, account.Versions{Terms: cfg.VersionApp.Terminos, Notice: cfg.VersionApp.Aviso}).WithRetiroDatosNegocio(expPrivacy).WithModeracion(moderacion.New(nil, nil, mods, log)).WithConciliador(badges).
+		WithBloqueoBorrado(alta.NewBloqueoBorrado(businessRepo, bookings))
 	reco, err := recomendaciones.NewService(recoRepo, users, businessRepo, pesos, log)
 	require.NoError(t, err)
 	reco.WithFavorites(favRepo)

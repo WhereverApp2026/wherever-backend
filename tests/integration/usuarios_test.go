@@ -228,23 +228,23 @@ func TestUsuarios_ModeChange(t *testing.T) {
 	assert.Equal(t, "explorar", decode(t, resp)["modo_actual"])
 }
 
-// Eliminar cierra todas las sesiones; para cancelar hay que volver a entrar, y eso sí se permite.
-func TestUsuarios_DeleteClosesSessionsThenCancel(t *testing.T) {
+// Eliminar es inmediato (nv-104): 204, la sesión revocada da 401, el login falla igual que con
+// una cuenta que nunca existió.
+func TestUsuarios_DeleteIsImmediate(t *testing.T) {
 	env := authEnv(t)
 	app := env.App()
 	access := registerHTTP(t, app, lu)
 
 	assert.Equal(t, http.StatusUnprocessableEntity, sendJSON(t, app, http.MethodDelete, "/api/v1/usuarios/yo", map[string]string{"confirmacion": "si"}, access).StatusCode)
 	resp := sendJSON(t, app, http.MethodDelete, "/api/v1/usuarios/yo", map[string]string{"confirmacion": "ELIMINAR"}, access)
-	require.Equal(t, http.StatusAccepted, resp.StatusCode)
-	assert.NotEmpty(t, decode(t, resp)["eliminar_en"])
+	require.Equal(t, http.StatusNoContent, resp.StatusCode)
 	assert.Equal(t, http.StatusUnauthorized, sendJSON(t, app, http.MethodGet, "/api/v1/usuarios/yo", nil, access).StatusCode)
 
-	again, _ := loginHTTP(t, app, lu)
-	cancel := sendJSON(t, app, http.MethodPost, "/api/v1/usuarios/yo/cancelar-eliminacion", nil, again)
-	require.Equal(t, http.StatusOK, cancel.StatusCode)
-	assert.Equal(t, "activo", decode(t, cancel)["estado"])
-	assert.Equal(t, http.StatusConflict, sendJSON(t, app, http.MethodPost, "/api/v1/usuarios/yo/cancelar-eliminacion", nil, again).StatusCode)
+	env.ClearRateLimits(t)
+	login := sendJSON(t, app, http.MethodPost, "/api/v1/auth/login", loginBody(lu, authtest.Password), "")
+	nobody := sendJSON(t, app, http.MethodPost, "/api/v1/auth/login", loginBody("nadie@wherever.test", authtest.Password), "")
+	assert.Equal(t, http.StatusUnauthorized, login.StatusCode)
+	assert.Equal(t, sinTraza(t, nobody), sinTraza(t, login), "misma respuesta que una cuenta que nunca existió")
 }
 
 func TestUsuarios_EmailAvailability(t *testing.T) {

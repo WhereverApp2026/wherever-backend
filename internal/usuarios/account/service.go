@@ -31,7 +31,6 @@ const DeleteConfirmation = "ELIMINAR"
 // Config son los parámetros del servicio, resueltos desde config.Config en main.
 type Config struct {
 	PhoneHMACKey []byte
-	GraceDays    int
 }
 
 // Service implementa los casos de uso de A1. Recibe todo por constructor y no guarda estado.
@@ -43,11 +42,12 @@ type Service struct {
 	registry  *privacidad.Registry
 	hasher    *auth.Hasher
 	phoneKey  []byte
-	graceDays int
 	log       *slog.Logger
 	consents  *usuarios.ConsentRepository
 	versions  Versions
 	retiro    RetiroDatosNegocio
+	// bloqueo frena el borrado de la cuenta (nv-104); nil = sin comprobaciones previas.
+	bloqueo BloqueoBorrado
 	moderador Moderador
 	conciliar Conciliador
 	// contadores van en GET /usuarios/yo (nv-81); nil = no salen.
@@ -79,7 +79,7 @@ func NewService(users *usuarios.Repository, sessions *auth.Service, cities *ciud
 		return nil, err
 	}
 	return &Service{users: users, sessions: sessions, cities: cities, exports: exports, registry: registry,
-		hasher: hasher, phoneKey: cfg.PhoneHMACKey, graceDays: cfg.GraceDays, log: log}, nil
+		hasher: hasher, phoneKey: cfg.PhoneHMACKey, log: log}, nil
 }
 
 // RegisterInput son los datos de POST /usuarios ya validados.
@@ -425,42 +425,6 @@ func (s *Service) PurgeHistory(ctx context.Context, claims *middleware.Claims) e
 		return apperr.Unavailable("no se pudo borrar todo el historial; intenta de nuevo").WithDetail(err.Error())
 	}
 	return nil
-}
-
-// RequestDeletion exige ELIMINAR, deja la cuenta pendiente por los días de gracia y cierra
-// todas las sesiones. El borrado real lo hace el trabajo nocturno.
-func (s *Service) RequestDeletion(ctx context.Context, claims *middleware.Claims, confirmation string) (DeletionResponse, error) {
-	if confirmation != DeleteConfirmation {
-		return DeletionResponse{}, apperr.Validation("datos inválidos", apperr.FieldError{Field: "confirmacion", Message: "escribe ELIMINAR para confirmar"})
-	}
-	userID, err := userIDOf(claims)
-	if err != nil {
-		return DeletionResponse{}, err
-	}
-	at := time.Now().UTC().AddDate(0, 0, s.graceDays)
-	if _, err := s.users.MarkForDeletion(ctx, userID, at); err != nil {
-		return DeletionResponse{}, s.userError(err)
-	}
-	if err := s.sessions.CloseAllSessions(ctx, userID); err != nil {
-		return DeletionResponse{}, err
-	}
-	return DeletionResponse{DeleteAt: at}, nil
-}
-
-// CancelDeletion vuelve la cuenta a activa si sigue pendiente y no venció el plazo (si no, 409).
-func (s *Service) CancelDeletion(ctx context.Context, claims *middleware.Claims) (ProfileResponse, error) {
-	userID, err := userIDOf(claims)
-	if err != nil {
-		return ProfileResponse{}, err
-	}
-	user, err := s.users.CancelDeletion(ctx, userID, time.Now().UTC())
-	if errors.Is(err, usuarios.ErrNotFound) {
-		return ProfileResponse{}, apperr.Conflict("no hay una eliminación pendiente o ya venció el plazo")
-	}
-	if err != nil {
-		return ProfileResponse{}, dbError(err)
-	}
-	return s.profileOf(user), nil
 }
 
 func (s *Service) current(ctx context.Context, claims *middleware.Claims) (usuarios.User, error) {

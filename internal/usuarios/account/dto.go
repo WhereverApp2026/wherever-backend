@@ -292,11 +292,6 @@ type ModeResponse struct {
 	Mode string `json:"modo_actual"`
 }
 
-// DeletionResponse es la fecha en que se borrará la cuenta.
-type DeletionResponse struct {
-	DeleteAt time.Time `json:"eliminar_en"`
-}
-
 func tastesResponse(t *usuarios.Tastes) *TastesResponse {
 	if t == nil {
 		return nil

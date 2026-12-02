@@ -111,7 +111,7 @@ func TestDirectos_VistaDeConversacion(t *testing.T) {
 	assert.Equal(t, other.Hex(), v.Last.AuthorID)
 
 	v = newConversationView(c, me, nil, nil)
-	assert.Nil(t, v.Other, "la otra cuenta ya no está activa")
+	assert.Equal(t, &Person{Name: "Usuario de Wherever"}, v.Other, "la otra cuenta ya no está activa: sin id ni foto (nv-104)")
 	assert.Zero(t, v.Unread)
 }
 

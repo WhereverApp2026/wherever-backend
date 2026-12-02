@@ -34,8 +34,8 @@ func NewHandler(svc *Service, v *validation.Validator) *Handler {
 	return &Handler{svc: svc, validator: v}
 }
 
-// WithActiveGuard agrega usuarios.RequireActive a /yo: con eliminación pendiente solo pasan
-// GET /yo y cancelar-eliminacion; lo demás responde 403.
+// WithActiveGuard agrega usuarios.RequireActive a /yo: con el borrado en curso (nv-104) solo
+// pasan GET /yo y DELETE /yo (para reintentarlo); lo demás responde 403.
 func (h *Handler) WithActiveGuard(guard fiber.Handler) *Handler {
 	h.active = guard
 	return h
@@ -56,12 +56,11 @@ func (h *Handler) Routes(v1 fiber.Router, limiter *middleware.Limiter) {
 		}
 		return []fiber.Handler{h.active, handler}
 	}
-	// Abiertas también con la cuenta en eliminación pendiente: ver el perfil y cancelar.
+	// Abiertas también con el borrado en curso: ver el perfil y repetir el borrado (nv-104).
 	yo.Get("", h.profile)
-	yo.Post("/cancelar-eliminacion", h.cancelDeletion)
+	yo.Delete("", h.requestDeletion)
 
 	yo.Patch("", active(h.patchProfile)...)
-	yo.Delete("", active(h.requestDeletion)...)
 	yo.Put("/correo", active(h.changeEmail)...)
 	yo.Put("/gustos", active(h.setTastes)...)
 	yo.Patch("/preferencias", active(h.patchPreferences)...)
@@ -280,17 +279,8 @@ func (h *Handler) requestDeletion(c *fiber.Ctx) error {
 	if err := h.bind(c, &req); err != nil {
 		return err
 	}
-	res, err := h.svc.RequestDeletion(c.UserContext(), claims(c), req.Confirmation)
-	if err != nil {
+	if err := h.svc.RequestDeletion(c.UserContext(), claims(c), req.Confirmation); err != nil {
 		return err
 	}
-	return c.Status(fiber.StatusAccepted).JSON(res)
-}
-
-func (h *Handler) cancelDeletion(c *fiber.Ctx) error {
-	p, err := h.svc.CancelDeletion(c.UserContext(), claims(c))
-	if err != nil {
-		return err
-	}
-	return sendProfile(c, p)
+	return c.SendStatus(fiber.StatusNoContent)
 }

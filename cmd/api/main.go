@@ -230,9 +230,11 @@ func buildModules(cfg config.Config, log *slog.Logger, mongoClient *mongo.Client
 		return nil, nil, fmt.Errorf("imagenes: %w", err)
 	}
 	registry := privacidad.NewRegistry()
-	for _, p := range []privacidad.Purger{imagePrivacy, auth.NewPrivacy(authRepo), exports, iaUses, planPrivacy, recomendaciones.NewPrivacy(recoRepo), busquedas.NewPrivacy(searchRepo), amistades.NewPrivacy(friendRepo), chat.NewPrivacy(chatRepo, groupRepo), grupos.NewPrivacy(groupRepo), votaciones.NewPrivacy(voteRepo), notificaciones.NewPrivacy(notifRepo), sincronizacion.NewPrivacy(syncRepo, syncActions), grafo.NewPrivacy(graph.queue), usuarios.NewConsentPrivacy(consentRepo), moderacion.NewPrivacy(modRepo), favoritos.NewPrivacy(favRepo), account.NewPrivacy(users)} {
+	for _, p := range []privacidad.Purger{imagePrivacy, auth.NewPrivacy(authRepo), exports, iaUses, planPrivacy, recomendaciones.NewPrivacy(recoRepo), busquedas.NewPrivacy(searchRepo), amistades.NewPrivacy(friendRepo), chat.NewPrivacy(chatRepo, groupRepo), grupos.NewPrivacy(groupRepo), votaciones.NewPrivacy(voteRepo), notificaciones.NewPrivacy(notifRepo), sincronizacion.NewPrivacy(syncRepo, syncActions), grafo.NewPrivacy(graph.queue), usuarios.NewConsentPrivacy(consentRepo), moderacion.NewPrivacy(modRepo), favoritos.NewPrivacy(favRepo)} {
 		registry.RegisterPurger(p)
 	}
+	// El documento del usuario se borra al final y solo si todo lo demás salió bien (nv-104).
+	registry.RegisterLast(account.NewPrivacy(users))
 	registry.RegisterExporter(account.NewPrivacy(users))
 	// Insignias, puntos y nivel (nv-78, nv-79): se concilian al pedirlos y cada noche; ARCO
 	// exporta y borra las ganadas y la bitácora de puntos.
@@ -310,12 +312,13 @@ func buildModules(cfg config.Config, log *slog.Logger, mongoClient *mongo.Client
 	routes := buildRutas(cfg.ORS, log)
 
 	accountSvc, err := account.NewService(users, authSvc, citySvc, exports, registry,
-		account.Config{PhoneHMACKey: cfg.PhoneHMACKey, GraceDays: cfg.ArcoGraceDays}, log)
+		account.Config{PhoneHMACKey: cfg.PhoneHMACKey}, log)
 	if err != nil {
 		return nil, nil, fmt.Errorf("usuarios: %w", err)
 	}
-	accountSvc.WithRetiroDatosNegocio(business.privacy).WithModeracion(moderacion.New(nil, nil, modSvc, log)).WithConciliador(insigniasSvc)
-	// Con la cuenta en eliminación pendiente solo quedan GET /usuarios/yo y cancelar (nv-05).
+	accountSvc.WithRetiroDatosNegocio(business.privacy).WithModeracion(moderacion.New(nil, nil, modSvc, log)).WithConciliador(insigniasSvc).
+		WithBloqueoBorrado(alta.NewBloqueoBorrado(businessRepo, bookings.svc))
+	// Con el borrado en curso solo quedan GET /usuarios/yo y repetir DELETE /usuarios/yo (nv-104).
 	active := usuarios.RequireActive(users)
 	// Contadores del perfil con caché en Redis (nv-81): planes, reseñas y amistades los invalidan.
 	counters := contadores.NewService(contadores.NewRepository(db), cache.New(redisClient, log), negocios.MexicoCity())

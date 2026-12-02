@@ -12,6 +12,7 @@ import (
 
 	"github.com/WhereverApp2026/wherever-backend/internal/negocios"
 	platformmongo "github.com/WhereverApp2026/wherever-backend/internal/platform/mongo"
+	"github.com/WhereverApp2026/wherever-backend/internal/usuarios"
 )
 
 // Colecciones de nv-62.
@@ -67,7 +68,7 @@ const (
 )
 
 // AutorAnonimo es como se muestra una reseña cuyo autor eliminó su cuenta.
-const AutorAnonimo = "Usuario de Wherever"
+const AutorAnonimo = usuarios.NombreAnonimo
 
 // Aspectos son los cinco de `negocios.Aspectos`, iguales para todos los giros.
 type Aspectos struct {

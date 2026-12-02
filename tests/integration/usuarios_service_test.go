@@ -197,40 +197,24 @@ func TestUsuariosService_ChangeEmailLeavesItUnverified(t *testing.T) {
 	assert.True(t, sent)
 }
 
-func TestUsuariosService_DeletionNeedsELIMINARAndClosesSessions(t *testing.T) {
+// nv-104: confirmar borra la cuenta en el momento; las sesiones quedan cerradas y el documento
+// ya no está en MongoDB.
+func TestUsuariosService_DeletionNeedsELIMINARAndIsImmediate(t *testing.T) {
 	env := authEnv(t)
 	res, claims := register(t, env, lu)
+	id := stored(t, env, claims).ID
 
-	_, err := env.Account.RequestDeletion(context.Background(), claims, "eliminar")
+	err := env.Account.RequestDeletion(context.Background(), claims, "eliminar")
 	assert.Equal(t, apperr.KindValidation, kindOf(t, err))
 
-	out, err := env.Account.RequestDeletion(context.Background(), claims, account.DeleteConfirmation)
-	require.NoError(t, err)
-	assert.WithinDuration(t, time.Now().UTC().AddDate(0, 0, 30), out.DeleteAt, time.Minute)
-	assert.Equal(t, usuarios.StatusPendingDeletion, stored(t, env, claims).Status)
+	require.NoError(t, env.Account.RequestDeletion(context.Background(), claims, account.DeleteConfirmation))
+	_, err = env.Users.FindByID(context.Background(), id)
+	assert.ErrorIs(t, err, usuarios.ErrNotFound, "sin esperar 30 días")
 	_, err = env.Service.Refresh(context.Background(), res.RefreshToken, "10.0.0.9")
 	assert.Equal(t, apperr.KindUnauthorized, kindOf(t, err), "las sesiones quedan cerradas")
-}
-
-func TestUsuariosService_CancelDeletionOnlyWithinGracePeriod(t *testing.T) {
-	env := authEnv(t)
-	_, claims := register(t, env, lu)
-	_, err := env.Account.CancelDeletion(context.Background(), claims)
-	assert.Equal(t, apperr.KindConflict, kindOf(t, err), "sin eliminación pendiente")
-
-	_, err = env.Account.RequestDeletion(context.Background(), claims, account.DeleteConfirmation)
+	n, err := env.Mongo.DB().Collection(auth.SessionsCollection).CountDocuments(context.Background(), bson.D{{Key: "usuario_id", Value: id}})
 	require.NoError(t, err)
-	p, err := env.Account.CancelDeletion(context.Background(), claims)
-	require.NoError(t, err)
-	assert.Equal(t, usuarios.StatusActive, p.Status)
-	assert.Nil(t, p.DeleteAt)
-
-	_, err = env.Account.RequestDeletion(context.Background(), claims, account.DeleteConfirmation)
-	require.NoError(t, err)
-	_, err = env.Users.Update(context.Background(), stored(t, env, claims).ID, bson.D{{Key: "eliminar_en", Value: time.Now().UTC().Add(-time.Hour)}})
-	require.NoError(t, err)
-	_, err = env.Account.CancelDeletion(context.Background(), claims)
-	assert.Equal(t, apperr.KindConflict, kindOf(t, err), "fuera de plazo")
+	assert.Zero(t, n, "sus sesiones también se borran")
 }
 
 func TestUsuariosService_FriendCodeRetriesOnCollision(t *testing.T) {
@@ -258,12 +242,11 @@ func TestPrivacidad_NightlyDeletesOnlyDueAccounts(t *testing.T) {
 	env := authEnv(t)
 	_, due := register(t, env, "vence@wherever.test")
 	_, notYet := register(t, env, "aun@wherever.test")
-	for _, c := range []*middleware.Claims{due, notYet} {
-		_, err := env.Account.RequestDeletion(context.Background(), c, account.DeleteConfirmation)
-		require.NoError(t, err)
-	}
+	// nv-104: una cuenta queda marcada solo si su borrado inmediato falló a medias.
 	dueID := stored(t, env, due).ID
-	_, err := env.Users.Update(context.Background(), dueID, bson.D{{Key: "eliminar_en", Value: time.Now().UTC().Add(-time.Minute)}})
+	_, err := env.Users.MarkForDeletion(context.Background(), dueID, time.Now().UTC().Add(-time.Minute))
+	require.NoError(t, err)
+	_, err = env.Users.MarkForDeletion(context.Background(), stored(t, env, notYet).ID, time.Now().UTC().Add(time.Hour))
 	require.NoError(t, err)
 
 	res, err := env.Job.RunOnce(context.Background())
@@ -310,9 +293,7 @@ func TestPrivacidad_TwoInstancesProcessEachAccountOnce(t *testing.T) {
 	env := authEnv(t)
 	second := authtestBuild(t, env)
 	_, due := register(t, env, "vence@wherever.test")
-	_, err := env.Account.RequestDeletion(context.Background(), due, account.DeleteConfirmation)
-	require.NoError(t, err)
-	_, err = env.Users.Update(context.Background(), stored(t, env, due).ID, bson.D{{Key: "eliminar_en", Value: time.Now().UTC().Add(-time.Minute)}})
+	_, err := env.Users.MarkForDeletion(context.Background(), stored(t, env, due).ID, time.Now().UTC().Add(-time.Minute))
 	require.NoError(t, err)
 
 	results := make([]privacidad.Result, 2)

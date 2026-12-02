@@ -37,9 +37,10 @@ func NewListQuery() ListQuery { return ListQuery{Limit: DefaultLimit} }
 // IsEmoji dice si el emoji está en la lista fija.
 func IsEmoji(e string) bool { return slices.Contains(Emojis, e) }
 
-// Author es lo público del autor; falta si la cuenta ya no está activa o es un aviso del sistema.
+// Author es lo público del autor; falta en un aviso del sistema. Si la cuenta ya no está activa
+// sale solo `nombre: "Usuario de Wherever"`, sin id ni foto (nv-104).
 type Author struct {
-	ID       string `json:"id"`
+	ID       string `json:"id,omitempty"`
 	Name     string `json:"nombre"`
 	PhotoURL string `json:"foto_url,omitempty"`
 }
@@ -85,6 +86,10 @@ func newView(m Message, me bson.ObjectID, people map[bson.ObjectID]usuarios.User
 	if m.DeletedAt != nil {
 		v.Deleted, v.Text, v.Reactions = true, "", []ReactionView{}
 	}
+	if m.Kind == KindSystem {
+		return v
+	}
+	v.Author = &Author{Name: usuarios.NombreAnonimo}
 	if m.AuthorID != nil {
 		if u, ok := people[*m.AuthorID]; ok {
 			v.Author = &Author{ID: u.ID.Hex(), Name: u.Name, PhotoURL: u.PhotoURL}
