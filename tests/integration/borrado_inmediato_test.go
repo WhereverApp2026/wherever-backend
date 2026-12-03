@@ -61,7 +61,7 @@ func TestBorradoInmediato_ComercianteConReservasFuturas(t *testing.T) {
 	app := env.App()
 	ctx := context.Background()
 	u := env.CreateUser(t, "duena-borrado@wherever.test")
-	b := env.AltaAprobada(t, u, "Café que se va")
+	b := env.AltaPublicada(t, u, "Café que se va")
 	token := merchantToken(t, u.ID, "jti-borrado")
 	oid, err := bson.ObjectIDFromHex(b.ID)
 	require.NoError(t, err)

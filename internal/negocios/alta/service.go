@@ -14,19 +14,13 @@ import (
 	"github.com/WhereverApp2026/wherever-backend/internal/http/middleware"
 	"github.com/WhereverApp2026/wherever-backend/internal/negocios"
 	"github.com/WhereverApp2026/wherever-backend/internal/negocios/expediente"
-	"github.com/WhereverApp2026/wherever-backend/internal/notificaciones"
 	"github.com/WhereverApp2026/wherever-backend/internal/shared/apperr"
-	"github.com/WhereverApp2026/wherever-backend/internal/shared/pagination"
 	"github.com/WhereverApp2026/wherever-backend/internal/shared/text"
-	"github.com/WhereverApp2026/wherever-backend/internal/shared/validation"
 	"github.com/WhereverApp2026/wherever-backend/internal/usuarios"
 )
 
-// Límites del alta (spec nv-55).
-const (
-	MaxAltasAbiertas = 3
-	KindRevisado     = notificaciones.KindBusinessReviewed
-)
+// MaxAltasAbiertas es el tope de altas en borrador por persona (spec nv-55).
+const MaxAltasAbiertas = 3
 
 // Cuentas es lo que el alta usa de usuarios: leer la cuenta y agregar el rol.
 type Cuentas interface {
@@ -54,7 +48,7 @@ type Config struct {
 	AvisoVersion string
 }
 
-// Service orquesta el alta, las fotos, el expediente y la revisión.
+// Service orquesta el alta, las fotos, el expediente y la publicación.
 type Service struct {
 	repo     *negocios.Repository
 	exp      *expediente.Service
@@ -62,20 +56,18 @@ type Service struct {
 	imagenes Imagenes
 	fichas   Fichas
 	vectores negocios.Vectores
-	notifier notificaciones.Notifier
 	texto    negocios.TextoProhibido
-	cursor   *pagination.Signer
 	cfg      Config
 	log      *slog.Logger
 	now      func() time.Time
 }
 
 // NewService recibe sus dependencias por constructor.
-func NewService(repo *negocios.Repository, exp *expediente.Service, cuentas Cuentas, cursor *pagination.Signer, cfg Config, log *slog.Logger) *Service {
+func NewService(repo *negocios.Repository, exp *expediente.Service, cuentas Cuentas, cfg Config, log *slog.Logger) *Service {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Service{repo: repo, exp: exp, cuentas: cuentas, cursor: cursor, cfg: cfg, log: log, now: time.Now, notifier: notificaciones.Noop{}}
+	return &Service{repo: repo, exp: exp, cuentas: cuentas, cfg: cfg, log: log, now: time.Now}
 }
 
 // WithImagenes conecta la subida de nv-45; sin ella las rutas de fotos responden 503.
@@ -90,18 +82,10 @@ func (s *Service) WithFichas(f Fichas) *Service {
 	return s
 }
 
-// WithVectores conecta el vector de significado (nv-100): al aprobar un negocio o sus cambios
-// de nombre se calcula; sin llamarla, el negocio espera al siguiente recálculo.
+// WithVectores conecta el vector de significado (nv-100): al publicar un negocio se calcula;
+// sin llamarla, el negocio espera al siguiente recálculo.
 func (s *Service) WithVectores(v negocios.Vectores) *Service {
 	s.vectores = v
-	return s
-}
-
-// WithNotifier conecta el aviso al dueño (nv-40/41).
-func (s *Service) WithNotifier(n notificaciones.Notifier) *Service {
-	if n != nil {
-		s.notifier = n
-	}
 	return s
 }
 
@@ -381,7 +365,7 @@ func faltanDocumentos(vigentes map[string]bool) []apperr.FieldError {
 	return out
 }
 
-// Faltantes es lo que le falta al negocio para enviarse a revisión: pasos 1 a 5, 3 fotos,
+// Faltantes es lo que le falta al negocio para publicarse: pasos 1 a 5, 3 fotos,
 // INE (frente y reverso), comprobante y consentimiento. Fiscales y CLABE no frenan (A5).
 func Faltantes(b negocios.Business, vigentes map[string]bool, consentimiento bool) []apperr.FieldError {
 	var out []apperr.FieldError
@@ -405,8 +389,10 @@ func Faltantes(b negocios.Business, vigentes map[string]bool, consentimiento boo
 	return out
 }
 
-// EnviarRevision pasa el negocio a `en_revision` si tiene lo mínimo.
-func (s *Service) EnviarRevision(ctx context.Context, claims *middleware.Claims, id string) (NegocioResponse, error) {
+// Publicar deja el negocio `aprobado` y visible si tiene lo mínimo (nv-105: sin revisión de un
+// administrador). Las fotos ya pasaron la moderación de nv-45 al subirse; el nombre y la
+// descripción pasan aquí por las palabras bloqueadas (nv-43).
+func (s *Service) Publicar(ctx context.Context, claims *middleware.Claims, id string) (NegocioResponse, error) {
 	owner, b, err := s.propio(ctx, claims, id)
 	if err != nil {
 		return NegocioResponse{}, err
@@ -423,176 +409,39 @@ func (s *Service) EnviarRevision(ctx context.Context, claims *middleware.Claims,
 		return NegocioResponse{}, err
 	}
 	if fields := Faltantes(b, vigentes, consent); len(fields) > 0 {
-		return NegocioResponse{}, apperr.Validation("faltan datos para enviar a revisión", fields...)
+		return NegocioResponse{}, apperr.Validation("faltan datos para publicar", fields...)
+	}
+	if err := negocios.RevisarTextos(ctx, s.texto, negocios.CampoTexto{Campo: "nombre", Texto: b.Name},
+		negocios.CampoTexto{Campo: "descripcion", Texto: b.Description}); err != nil {
+		return NegocioResponse{}, err
 	}
 	now := s.now().UTC().Truncate(time.Millisecond)
 	nb, err := s.repo.ApplyIf(ctx, bson.D{
 		{Key: "_id", Value: b.ID}, {Key: "propietario_id", Value: owner}, {Key: "version", Value: b.Version},
 		{Key: "estado", Value: bson.D{{Key: "$in", Value: editables}}},
-	}, bson.D{{Key: "estado", Value: negocios.StatusReview}, {Key: "revision", Value: negocios.Revision{EnviadoEn: &now}}})
+	}, bson.D{{Key: "estado", Value: negocios.StatusApproved}, {Key: "paso_alta", Value: negocios.StepComplete},
+		{Key: "revision", Value: negocios.Revision{EnviadoEn: &now, RevisadoEn: &now}}})
 	if errors.Is(err, negocios.ErrNoAplica) {
 		return NegocioResponse{}, errVersion()
 	}
 	if err != nil {
 		return NegocioResponse{}, errStore()
 	}
+	s.despuesDePublicar(ctx, nb.ID, now)
 	return negocioResponse(nb), nil
 }
 
-// Cola lista los negocios en revisión (o, con `estado=cambios_pendientes`, los aprobados con
-// nombre o dirección por revisar, nv-56), del envío más viejo al más nuevo.
-func (s *Service) Cola(ctx context.Context, q ColaQuery) (pagination.PageResult[ColaItem], error) {
-	estado := q.Estado
-	if estado == "" {
-		estado = negocios.StatusReview
-	}
-	scope := s.cursor.Scope("negocios_revision", estado)
-	var after *negocios.QueuePosition
-	c, ok, err := validation.Position(s.cursor, scope, q.Cursor)
-	if err != nil {
-		return pagination.PageResult[ColaItem]{}, err
-	}
-	if ok {
-		bad := apperr.Validation("cursor inválido", apperr.FieldError{Field: "cursor", Message: "cursor inválido"})
-		at, errT := time.Parse(time.RFC3339Nano, c.Sort)
-		oid, errID := bson.ObjectIDFromHex(c.ID)
-		if errT != nil || errID != nil {
-			return pagination.PageResult[ColaItem]{}, bad
-		}
-		after = &negocios.QueuePosition{SentAt: at, ID: oid}
-	}
-	rows, err := s.repo.Queue(ctx, estado, after, q.Limit)
-	if err != nil {
-		return pagination.PageResult[ColaItem]{}, errStore()
-	}
-	next := ""
-	if len(rows) > q.Limit {
-		rows = rows[:q.Limit]
-		last := rows[len(rows)-1]
-		next, err = s.cursor.Encode(pagination.Cursor{ID: last.ID.Hex(), Sort: enviadoEn(last, estado).UTC().Format(time.RFC3339Nano), Scope: scope})
-		if err != nil {
-			return pagination.PageResult[ColaItem]{}, errStore()
-		}
-	}
-	now := s.now().UTC()
-	items := make([]ColaItem, 0, len(rows))
-	for _, b := range rows {
-		items = append(items, colaItem(b, now))
-	}
-	return pagination.NewPageResult(items, next, q.Limit), nil
-}
-
-// enviadoEn es la posición del negocio en su cola: el envío a revisión o el de los cambios.
-func enviadoEn(b negocios.Business, estado string) time.Time {
-	if estado == negocios.EstadoCambiosPendientes && b.CambiosPendientes != nil {
-		return b.CambiosPendientes.EnviadoEn
-	}
-	if b.Revision.EnviadoEn != nil {
-		return *b.Revision.EnviadoEn
-	}
-	return time.Time{}
-}
-
-// Decidir aprueba o rechaza un negocio en revisión (If-Match). Solo un administrador lleva un
-// negocio a `aprobado`. Notifica al dueño y programa el borrado de la INE a 90 días.
-func (s *Service) Decidir(ctx context.Context, claims *middleware.Claims, id string, version int, req DecisionRequest) (NegocioResponse, error) {
-	admin, err := sujeto(claims)
-	if err != nil {
-		return NegocioResponse{}, err
-	}
-	motivo := strings.TrimSpace(req.Motivo)
-	if n := len([]rune(motivo)); req.Decision == DecisionRechazar && (n < 10 || n > 500) {
-		return NegocioResponse{}, apperr.Validation("datos inválidos", apperr.FieldError{Field: "motivo", Message: "al rechazar, el motivo es obligatorio (10 a 500 caracteres)"})
-	}
-	b, err := s.buscar(ctx, id)
-	if err != nil {
-		return NegocioResponse{}, err
-	}
-	now := s.now().UTC().Truncate(time.Millisecond)
-	if b.State != negocios.StatusReview && b.CambiosPendientes != nil {
-		return s.decidirCambios(ctx, b, version, req.Decision, motivo)
-	}
-	set, resultado := cambiosDeDecision(req.Decision, motivo, negocios.Revision{EnviadoEn: b.Revision.EnviadoEn, RevisadoPor: &admin, RevisadoEn: &now})
-	nb, err := s.repo.ApplyIf(ctx, bson.D{{Key: "_id", Value: b.ID}, {Key: "estado", Value: negocios.StatusReview}, {Key: "version", Value: version}}, set)
-	if errors.Is(err, negocios.ErrNoAplica) {
-		return NegocioResponse{}, apperr.Conflict("el negocio ya se decidió o cambió")
-	}
-	if err != nil {
-		return NegocioResponse{}, errStore()
-	}
-	s.despuesDeDecidir(ctx, nb, resultado, now)
-	return negocioResponse(nb), nil
-}
-
-// cambiosDeDecision arma el `$set` de aprobar o rechazar y el estado resultante.
-func cambiosDeDecision(decision, motivo string, rev negocios.Revision) (bson.D, string) {
-	if decision == DecisionRechazar {
-		rev.MotivoRechazo = motivo
-		return bson.D{{Key: "estado", Value: negocios.StatusRejected}, {Key: "revision", Value: rev}}, negocios.StatusRejected
-	}
-	return bson.D{{Key: "estado", Value: negocios.StatusApproved}, {Key: "verificado", Value: true},
-		{Key: "paso_alta", Value: negocios.StepComplete}, {Key: "revision", Value: rev}}, negocios.StatusApproved
-}
-
-// despuesDeDecidir programa el borrado de la INE a 90 días, invalida la ficha si se aprobó,
-// avisa al dueño y, si se aprobó, calcula su vector (nv-100). Nada de esto cambia la respuesta: la decisión ya quedó.
-func (s *Service) despuesDeDecidir(ctx context.Context, b negocios.Business, resultado string, revisado time.Time) {
-	if err := s.exp.ProgramarBorrado(ctx, b.ID, revisado); err != nil {
+// despuesDePublicar programa el borrado de la INE y el comprobante a 90 días, invalida la ficha
+// y calcula el vector (nv-100). Nada de esto cambia la respuesta: el negocio ya quedó publicado.
+func (s *Service) despuesDePublicar(ctx context.Context, id bson.ObjectID, publicado time.Time) {
+	ctx = context.WithoutCancel(ctx)
+	if err := s.exp.ProgramarBorrado(ctx, id, publicado); err != nil {
 		s.log.ErrorContext(ctx, "alta: borrado de la INE sin programar", "evento", "retencion_sin_programar")
 	}
-	if resultado == negocios.StatusApproved && s.fichas != nil {
-		s.fichas.InvalidarFicha(ctx, b.ID.Hex())
+	if s.fichas != nil {
+		s.fichas.InvalidarFicha(ctx, id.Hex())
 	}
-	s.notifier.Emit(ctx, b.OwnerID, KindRevisado, map[string]string{"negocio_id": b.ID.Hex(), "resultado": resultado})
-	if resultado == negocios.StatusApproved {
-		s.refrescarVector(ctx, b.ID)
-	}
-}
-
-// refrescarVector calcula el vector del negocio si cambió; nunca cambia la respuesta.
-func (s *Service) refrescarVector(ctx context.Context, id bson.ObjectID) {
 	if s.vectores != nil {
 		s.vectores.RefrescarVector(ctx, id)
 	}
-}
-
-// decidirCambios aplica o descarta nombre, dirección, ubicación o datos de nv-90 de un negocio aprobado
-// (nv-56). El negocio nunca se despublica; descartar exige motivo y avisa al dueño.
-func (s *Service) decidirCambios(ctx context.Context, b negocios.Business, version int, decision, motivo string) (NegocioResponse, error) {
-	c := b.CambiosPendientes
-	set := bson.D{}
-	resultado := "cambios_descartados"
-	if decision == DecisionAprobar {
-		resultado = "cambios_aplicados"
-		if c.Nombre != "" {
-			set = append(set, bson.E{Key: "nombre", Value: c.Nombre}, bson.E{Key: "nombre_normalizado", Value: text.Normalize(c.Nombre)})
-		}
-		if c.Direccion != nil {
-			set = append(set, bson.E{Key: "direccion", Value: *c.Direccion})
-		}
-		if c.Ubicacion != nil {
-			set = append(set, bson.E{Key: "ubicacion", Value: *c.Ubicacion})
-		}
-		set = setDatosCambios(set, c)
-	}
-	nb, err := s.repo.ChangeIf(ctx, bson.D{{Key: "_id", Value: b.ID}, {Key: "version", Value: version},
-		{Key: "cambios_pendientes", Value: bson.D{{Key: "$exists", Value: true}}}}, set, "cambios_pendientes")
-	if errors.Is(err, negocios.ErrNoAplica) {
-		return NegocioResponse{}, apperr.Conflict("el negocio ya se decidió o cambió")
-	}
-	if err != nil {
-		return NegocioResponse{}, errStore()
-	}
-	if s.fichas != nil {
-		s.fichas.InvalidarFicha(ctx, b.ID.Hex())
-	}
-	data := map[string]string{"negocio_id": b.ID.Hex(), "resultado": resultado}
-	if decision == DecisionRechazar {
-		data["motivo"] = motivo
-	}
-	s.notifier.Emit(ctx, b.OwnerID, KindRevisado, data)
-	if decision == DecisionAprobar {
-		s.refrescarVector(ctx, b.ID)
-	}
-	return negocioResponse(nb), nil
 }

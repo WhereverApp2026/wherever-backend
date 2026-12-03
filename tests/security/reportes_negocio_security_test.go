@@ -47,7 +47,7 @@ func TestReportesNegocioSecurity_RolesYModeracion(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, send(t, app, http.MethodPost, reportPath, body, testutil.ValidTokenFor(t, pending.ID.Hex(), "jti-pendiente-reportes", middleware.RoleConsumer)).status)
 
 	duena := env.CreateUser(t, "rep-sec-duena@wherever.test")
-	b := env.AltaAprobada(t, duena, "Reporte propio seguridad")
+	b := env.AltaPublicada(t, duena, "Reporte propio seguridad")
 	ownerToken := testutil.ValidTokenFor(t, duena.ID.Hex(), "jti-rep-sec-duena", middleware.RoleConsumer, middleware.RoleMerchant)
 	assert.Equal(t, http.StatusForbidden, send(t, app, http.MethodPost, "/api/v1/lugares/"+b.ID+"/reportes", body, ownerToken).status)
 

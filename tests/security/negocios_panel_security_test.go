@@ -16,7 +16,7 @@ func TestNegociosPanelSecurity_AuthRolesYDuenoAjeno(t *testing.T) {
 	env := authEnv(t)
 	app := env.App()
 	duena := env.CreateUser(t, "duena-panel-seg@wherever.test")
-	b := env.AltaAprobada(t, duena, "Panel Seguro")
+	b := env.AltaPublicada(t, duena, "Panel Seguro")
 	merchantToken := testutil.ValidTokenFor(t, duena.ID.Hex(), "jti-duena-panel-seg", middleware.RoleConsumer, middleware.RoleMerchant)
 	otra := env.CreateUser(t, "otra-panel-seg@wherever.test")
 	otraToken := testutil.ValidTokenFor(t, otra.ID.Hex(), "jti-otra-panel-seg", middleware.RoleConsumer, middleware.RoleMerchant)
@@ -63,7 +63,7 @@ func TestNegociosPanelSecurity_PanelNoExponeElExpediente(t *testing.T) {
 	env := authEnv(t)
 	app := env.App()
 	duena := env.CreateUser(t, "duena-panel-priv@wherever.test")
-	b := env.AltaAprobada(t, duena, "Panel Privado")
+	b := env.AltaPublicada(t, duena, "Panel Privado")
 	token := testutil.ValidTokenFor(t, duena.ID.Hex(), "jti-panel-priv", middleware.RoleConsumer, middleware.RoleMerchant)
 	base := "/api/v1/negocios/" + b.ID
 	require.Equal(t, http.StatusOK, send(t, app, http.MethodPut, base+"/datos-fiscales",

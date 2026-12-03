@@ -17,7 +17,6 @@ import (
 	"github.com/WhereverApp2026/wherever-backend/internal/notificaciones"
 	"github.com/WhereverApp2026/wherever-backend/internal/platform/config"
 	"github.com/WhereverApp2026/wherever-backend/internal/privacidad"
-	"github.com/WhereverApp2026/wherever-backend/internal/shared/pagination"
 	"github.com/WhereverApp2026/wherever-backend/internal/usuarios"
 )
 
@@ -46,7 +45,7 @@ func (f fotosPublicadas) Publicada(ctx context.Context, owner bson.ObjectID, id 
 // expediente responde 503 (nunca guarda en claro). Las fotos usan las imágenes publicadas de
 // nv-45 (sin IMAGENES_* responden 503).
 func buildAlta(cfg config.Config, db *mongodriver.Database, repo *negocios.Repository, fichas *negocios.Service, users *usuarios.Repository,
-	cursor *pagination.Signer, images *imagenes.Service, privado expediente.Almacen, notifier notificaciones.Notifier, registry *privacidad.Registry, res reservasParts, log *slog.Logger) altaParts {
+	images *imagenes.Service, privado expediente.Almacen, registry *privacidad.Registry, res reservasParts, log *slog.Logger) altaParts {
 	llavero := fieldCipher(cfg.DataKeys, log)
 	if llavero == nil {
 		log.Warn("sin DATA_KEYS: el expediente de negocios (INE, fiscales, CLABE) responde 503", "evento", "expediente_apagado")
@@ -56,8 +55,8 @@ func buildAlta(cfg config.Config, db *mongodriver.Database, repo *negocios.Repos
 	registry.RegisterPurger(alta.NewPrivacy(repo, fichas).WithObservadores(res.observadores).WithVectores(fichas))
 	registry.RegisterPurger(privacy)
 	registry.RegisterExporter(privacy)
-	svc := alta.NewService(repo, exp, users, cursor, alta.Config{AvisoVersion: cfg.VersionApp.Aviso}, log).
-		WithFichas(fichas).WithVectores(fichas).WithNotifier(notifier)
+	svc := alta.NewService(repo, exp, users, alta.Config{AvisoVersion: cfg.VersionApp.Aviso}, log).
+		WithFichas(fichas).WithVectores(fichas)
 	var fotos alta.Imagenes
 	if images != nil {
 		fotos = fotosPublicadas{svc: images}

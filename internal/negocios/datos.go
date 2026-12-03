@@ -154,23 +154,34 @@ func sitioValido(raw string) bool {
 	return true
 }
 
-// RevisarRedes pasa Instagram y el sitio por las palabras bloqueadas. Sin revisor no revisa;
-// si el revisor falla, 503 (no se publica un texto sin revisar).
+// CampoTexto es un texto del negocio y el campo que se marca si trae palabras bloqueadas.
+type CampoTexto struct {
+	Campo string
+	Texto string
+}
+
+// RevisarRedes pasa Instagram y el sitio por las palabras bloqueadas.
 func RevisarRedes(ctx context.Context, t TextoProhibido, r Redes) error {
+	return RevisarTextos(ctx, t, CampoTexto{"redes.instagram", r.Instagram}, CampoTexto{"redes.sitio_web", r.SitioWeb})
+}
+
+// RevisarTextos pasa cada texto por las palabras bloqueadas (nv-43). Sin revisor no revisa; si
+// el revisor falla, 503 (no se publica un texto sin revisar). Sin la revisión del administrador
+// (nv-105), es el filtro del nombre y la descripción al publicar y al editar.
+func RevisarTextos(ctx context.Context, t TextoProhibido, campos ...CampoTexto) error {
 	if t == nil {
 		return nil
 	}
-	for _, par := range [][2]string{{"redes.instagram", r.Instagram}, {"redes.sitio_web", r.SitioWeb}} {
-		campo, texto := par[0], par[1]
-		if texto == "" {
+	for _, c := range campos {
+		if strings.TrimSpace(c.Texto) == "" {
 			continue
 		}
-		malo, err := t.Prohibido(ctx, texto)
+		malo, err := t.Prohibido(ctx, c.Texto)
 		if err != nil {
 			return apperr.Unavailable("servicio no disponible")
 		}
 		if malo {
-			return apperr.Validation("datos inválidos", apperr.FieldError{Field: campo, Message: "contiene palabras no permitidas"})
+			return apperr.Validation("datos inválidos", apperr.FieldError{Field: c.Campo, Message: "contiene palabras no permitidas"})
 		}
 	}
 	return nil

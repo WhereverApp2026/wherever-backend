@@ -21,7 +21,7 @@ func TestContract_InsigniaSello(t *testing.T) {
 	env := authtest.New(t, mongoClient, redisClient, testutil.Config(config.EnvProd))
 	app := env.App()
 	duena := env.CreateUser(t, "duena-insignia-contrato@wherever.test")
-	b := env.AltaAprobada(t, duena, "Contrato Insignia")
+	b := env.AltaPublicada(t, duena, "Contrato Insignia")
 	oid, err := bson.ObjectIDFromHex(b.ID)
 	require.NoError(t, err)
 	_, err = env.Mongo.DB().Collection(negocios.Collection).UpdateByID(context.Background(), oid, bson.D{{Key: "$set", Value: bson.D{

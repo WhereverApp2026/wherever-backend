@@ -10,9 +10,9 @@ import (
 	"github.com/WhereverApp2026/wherever-backend/internal/shared/apperr"
 )
 
-// Datos del negocio de la maqueta (spec nv-90) en el alta y en la decisión de cambios.
+// Datos del negocio de la maqueta (spec nv-90) en el alta.
 
-// WithTexto conecta la revisión de palabras bloqueadas de Instagram y el sitio (nv-43).
+// WithTexto conecta la revisión de palabras bloqueadas de nombre, descripción y redes (nv-43).
 func (s *Service) WithTexto(t negocios.TextoProhibido) *Service {
 	s.texto = t
 	return s
@@ -56,21 +56,4 @@ func (s *Service) revisarPaso(ctx context.Context, p Paso) error {
 		return nil
 	}
 	return negocios.RevisarRedes(ctx, s.texto, *p.Dos.Redes)
-}
-
-// setDatosCambios agrega al `$set` los datos de nv-90 que esperaban revisión.
-func setDatosCambios(set bson.D, c *negocios.CambiosPendientes) bson.D {
-	if c.Experiencias != nil {
-		set = append(set, bson.E{Key: "experiencias", Value: c.Experiencias})
-	}
-	if c.AnioApertura != 0 {
-		set = append(set, bson.E{Key: "anio_apertura", Value: c.AnioApertura})
-	}
-	if c.WhatsApp != nil {
-		set = append(set, bson.E{Key: "whatsapp", Value: *c.WhatsApp})
-	}
-	if c.Redes != nil {
-		set = append(set, bson.E{Key: "redes", Value: *c.Redes})
-	}
-	return set
 }

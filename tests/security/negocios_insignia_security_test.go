@@ -34,7 +34,7 @@ func TestNegociosInsigniaSecurity_AuthRolYDueno(t *testing.T) {
 	env.ClearRateLimits(t)
 	app := env.App()
 	duena := env.CreateUser(t, "duena-insignia-seg@wherever.test")
-	b := env.AltaAprobada(t, duena, "Insignia Segura")
+	b := env.AltaPublicada(t, duena, "Insignia Segura")
 	otra := env.CreateUser(t, "otra-insignia-seg@wherever.test")
 	path := "/api/v1/negocios/" + b.ID + "/sello/insignia"
 	otorgar(t, env.Mongo.DB(), b.ID)
@@ -66,7 +66,7 @@ func TestNegociosInsigniaSecurity_NombreSinMarcadoYCSP(t *testing.T) {
 	env.ClearRateLimits(t)
 	app := env.App()
 	duena := env.CreateUser(t, "duena-xss-insignia@wherever.test")
-	b := env.AltaAprobada(t, duena, "Café Seguro")
+	b := env.AltaPublicada(t, duena, "Café Seguro")
 	oid, err := bson.ObjectIDFromHex(b.ID)
 	require.NoError(t, err)
 	const malicioso = `<script>alert(1)</script>" onload="x`

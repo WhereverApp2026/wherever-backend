@@ -19,6 +19,7 @@ import (
 	"github.com/WhereverApp2026/wherever-backend/internal/negocios/menu"
 	"github.com/WhereverApp2026/wherever-backend/internal/notificaciones"
 	"github.com/WhereverApp2026/wherever-backend/internal/shared/apperr"
+	"github.com/WhereverApp2026/wherever-backend/internal/shared/text"
 )
 
 // Límites del panel (spec nv-56).
@@ -206,9 +207,6 @@ func (s *Service) Panel(ctx context.Context, claims *middleware.Claims, id strin
 	now := s.now()
 	dia := s.hoy(now)
 	out := PanelResponse{NegocioID: b.ID.Hex(), Nombre: b.Name, Estado: b.State, Pausado: pausaResponse(b.Paused), SelloExcelencia: b.ExcellenceSeal}
-	if c := b.CambiosPendientes; c != nil {
-		out.CambiosPendientes = &CambiosResumen{Campos: nonNil(c.Campos), EnviadoEn: c.EnviadoEn.UTC()}
-	}
 	if c := b.CuentaDeposito; c != nil {
 		out.CuentaDeposito = &CuentaResponse{CLABEUltimos4: c.Ultimos4, Banco: c.Banco, Estado: c.Estado}
 	}
@@ -304,8 +302,9 @@ func consultar[T any](ctx context.Context, plazo time.Duration, fn func(context.
 
 var telefonoValido = regexp.MustCompile(`^\+?[0-9 ]{8,20}$`)
 
-// Perfil aplica al momento lo de los pasos 1, 3 y 5 del alta; nombre, dirección y ubicación
-// van a `cambios_pendientes` y el negocio sigue publicado con los de antes (If-Match).
+// Perfil aplica al momento los campos que vienen (If-Match), nombre, dirección, ubicación y datos
+// de nv-90 incluidos: sin revisión del administrador (nv-105). Nombre, descripción y redes pasan
+// por las palabras bloqueadas.
 func (s *Service) Perfil(ctx context.Context, claims *middleware.Claims, id string, version int, req PerfilRequest) (PerfilResponse, error) {
 	b, err := s.propio(ctx, claims, id)
 	if err != nil {
@@ -315,16 +314,14 @@ func (s *Service) Perfil(ctx context.Context, claims *middleware.Claims, id stri
 		return PerfilResponse{}, errEstado()
 	}
 	set, fields := perfilSet(b, req)
-	pend, pfields := pendientes(b, req, s.now().UTC().Truncate(time.Millisecond))
-	if fields = append(fields, pfields...); len(fields) > 0 {
+	ident, ifields := identidadSet(b, req, s.now().UTC())
+	if fields = append(fields, ifields...); len(fields) > 0 {
 		return PerfilResponse{}, apperr.Validation("datos inválidos", fields...)
 	}
-	if err := s.revisarRedes(ctx, req); err != nil {
+	if err := s.revisarTextos(ctx, req); err != nil {
 		return PerfilResponse{}, err
 	}
-	if pend != nil {
-		set = append(set, bson.E{Key: "cambios_pendientes", Value: pend})
-	}
+	set = append(set, ident...)
 	nb, err := s.repo.ChangeIf(ctx, bson.D{{Key: "_id", Value: b.ID}, {Key: "version", Value: version},
 		{Key: "estado", Value: bson.D{{Key: "$in", Value: publicados}}}, noEliminado()}, set)
 	if errors.Is(err, negocios.ErrNoAplica) {
@@ -334,7 +331,7 @@ func (s *Service) Perfil(ctx context.Context, claims *middleware.Claims, id stri
 		return PerfilResponse{}, errStore()
 	}
 	s.despues(ctx, nb.ID, "")
-	if req.Descripcion != nil || req.Categoria != nil {
+	if req.Nombre != nil || req.Descripcion != nil || req.Categoria != nil {
 		s.refrescarVector(ctx, nb.ID)
 	}
 	return perfilResponse(nb), nil
@@ -417,47 +414,26 @@ func elegir(nuevo *[]string, actual []string) []string {
 	return nonNil(actual)
 }
 
-// pendientes junta nombre, dirección, ubicación y datos de nv-90 nuevos con los que ya esperaban revisión.
-func pendientes(b negocios.Business, req PerfilRequest, now time.Time) (*negocios.CambiosPendientes, []apperr.FieldError) {
-	if req.Nombre == nil && req.Direccion == nil && req.Ubicacion == nil && !traeDatos(req) {
-		return nil, nil
-	}
-	c := negocios.CambiosPendientes{}
-	if b.CambiosPendientes != nil {
-		c = *b.CambiosPendientes
-	}
-	fields := sumarPendientes(&c, b.Name, req, now)
-	if len(c.Campos) == 0 {
-		return nil, fields
-	}
-	c.EnviadoEn = now
-	return &c, fields
-}
-
-func sumarPendientes(c *negocios.CambiosPendientes, nombre string, req PerfilRequest, now time.Time) []apperr.FieldError {
+// identidadSet arma el `$set` de nombre, dirección, ubicación y datos de nv-90; antes de nv-105
+// esperaban al administrador en `cambios_pendientes`. El slug no cambia con el nombre.
+func identidadSet(b negocios.Business, req PerfilRequest, now time.Time) (bson.D, []apperr.FieldError) {
+	set := bson.D{}
 	var fields []apperr.FieldError
-	marcar := func(campo string) {
-		if !slices.Contains(c.Campos, campo) {
-			c.Campos = append(c.Campos, campo)
-		}
-	}
-	if req.Nombre != nil && strings.TrimSpace(*req.Nombre) != nombre {
-		c.Nombre = strings.TrimSpace(*req.Nombre)
-		marcar("nombre")
+	if req.Nombre != nil && strings.TrimSpace(*req.Nombre) != b.Name {
+		nombre := strings.TrimSpace(*req.Nombre)
+		set = append(set, bson.E{Key: "nombre", Value: nombre}, bson.E{Key: "nombre_normalizado", Value: text.Normalize(nombre)})
 	}
 	if req.Direccion != nil {
 		fields = append(fields, negocios.ValidateAddress(*req.Direccion)...)
-		d := *req.Direccion
-		c.Direccion = &d
-		marcar("direccion")
+		set = append(set, bson.E{Key: "direccion", Value: *req.Direccion})
 	}
 	if req.Ubicacion != nil {
 		loc := negocios.Location{Type: req.Ubicacion.Type, Coordinates: req.Ubicacion.Coordinates}
 		fields = append(fields, negocios.ValidateLocation(loc)...)
-		c.Ubicacion = &loc
-		marcar("ubicacion")
+		set = append(set, bson.E{Key: "ubicacion", Value: loc})
 	}
-	return append(fields, sumarDatos(c, req, now, marcar)...)
+	datos, dfields := datosSet(req, now)
+	return append(set, datos...), append(fields, dfields...)
 }
 
 // Pausa pausa (solo desde `aprobado`) o reanuda (solo desde `pausado`). Pausado no sale en nada
@@ -685,6 +661,6 @@ func (s *Service) Sello(ctx context.Context, claims *middleware.Claims, id strin
 	if otorgar {
 		resultado = "sello_otorgado"
 	}
-	s.notifier.Emit(ctx, nb.OwnerID, alta.KindRevisado, map[string]string{"negocio_id": nb.ID.Hex(), "resultado": resultado})
+	s.notifier.Emit(ctx, nb.OwnerID, notificaciones.KindBusinessReviewed, map[string]string{"negocio_id": nb.ID.Hex(), "resultado": resultado})
 	return SelloResponse{NegocioID: nb.ID.Hex(), SelloExcelencia: otorgar, Motivo: motivo, DecididoEn: now, Version: nb.Version}, nil
 }

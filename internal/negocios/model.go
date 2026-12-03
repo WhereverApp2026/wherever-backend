@@ -9,7 +9,9 @@ import (
 // Collection es el nombre de la colección (A2/A5; constitución §5: español, plural).
 const Collection = "negocios"
 
-// Estados de A5 §1. Solo `aprobado` es visible en el catálogo público.
+// Estados de A5 §1. Solo `aprobado` es visible en el catálogo público. Desde nv-105 el alta pasa
+// de `borrador` a `aprobado` al publicarse: `en_revision` y `rechazado` solo quedan en negocios
+// anteriores, y `scripts/publicar-pendientes` los migra.
 const (
 	StatusDraft    = "borrador"
 	StatusReview   = "en_revision"
@@ -102,7 +104,8 @@ type Calificacion struct {
 	Aspectos     Aspectos `bson:"aspectos" json:"aspectos"`
 }
 
-// Revision es el control de aprobación de A5.
+// Revision son las fechas de la publicación (nv-105) y, en negocios anteriores, quién revisó y
+// el motivo de un rechazo.
 type Revision struct {
 	EnviadoEn     *time.Time     `bson:"enviado_en,omitempty" json:"enviado_en,omitempty"`
 	RevisadoPor   *bson.ObjectID `bson:"revisado_por,omitempty" json:"revisado_por,omitempty"`
@@ -136,53 +139,52 @@ type CuentaMascara struct {
 // Business es el documento de `negocios`: A2 §1 más los campos de control de A5 §1 que
 // esta spec necesita. Los datos fiscales y de cobro llegan con A5.
 type Business struct {
-	ID                  bson.ObjectID      `bson:"_id"`
-	OwnerID             bson.ObjectID      `bson:"propietario_id"`
-	Slug                string             `bson:"slug"`
-	Name                string             `bson:"nombre"`
-	NormalizedName      string             `bson:"nombre_normalizado"`
-	Category            string             `bson:"categoria"`
-	Tags                []string           `bson:"etiquetas"`
-	Description         string             `bson:"descripcion"`
-	PriceLevel          int                `bson:"nivel_precio"`
-	AveragePrice        int                `bson:"precio_promedio"`
-	Location            Location           `bson:"ubicacion"`
-	Address             Direccion          `bson:"direccion"`
-	Phone               string             `bson:"telefono,omitempty"`
+	ID             bson.ObjectID `bson:"_id"`
+	OwnerID        bson.ObjectID `bson:"propietario_id"`
+	Slug           string        `bson:"slug"`
+	Name           string        `bson:"nombre"`
+	NormalizedName string        `bson:"nombre_normalizado"`
+	Category       string        `bson:"categoria"`
+	Tags           []string      `bson:"etiquetas"`
+	Description    string        `bson:"descripcion"`
+	PriceLevel     int           `bson:"nivel_precio"`
+	AveragePrice   int           `bson:"precio_promedio"`
+	Location       Location      `bson:"ubicacion"`
+	Address        Direccion     `bson:"direccion"`
+	Phone          string        `bson:"telefono,omitempty"`
 	// Experiencias, AnioApertura, WhatsApp y Redes son de nv-90; vacíos no se guardan.
-	Experiencias []string `bson:"experiencias,omitempty"`
-	AnioApertura int      `bson:"anio_apertura,omitempty"`
-	WhatsApp     string   `bson:"whatsapp,omitempty"`
-	Redes        *Redes   `bson:"redes,omitempty"`
-	Schedules           []Horario          `bson:"horarios"`
-	ScheduleMin         []VentanaMin       `bson:"horario_min"`
-	Photos              []Foto             `bson:"fotos"`
-	Services            []string           `bson:"servicios"`
-	Accessibility       Accesibilidad      `bson:"accesibilidad"`
-	DietOptions         []string           `bson:"opciones_dieta"`
-	Allergens           []string           `bson:"alergenos"`
-	AcceptsReservations bool               `bson:"acepta_reservas"`
-	Rating              Calificacion       `bson:"calificacion"`
-	State               string             `bson:"estado"`
-	Plan                string             `bson:"plan"`
-	Verified            bool               `bson:"verificado"`
-	ExcellenceSeal      bool               `bson:"sello_excelencia"`
-	Coupons             int                `bson:"cupones_activos"`
-	Traffic             [][]int            `bson:"afluencia,omitempty"`
-	HighlightedUntil    *time.Time         `bson:"destacado_hasta,omitempty"`
-	Paused              *Pausa             `bson:"pausado,omitempty"`
-	DeletedAt           *time.Time         `bson:"eliminado_en,omitempty"`
-	QRCheckin           string             `bson:"qr_checkin"`
-	Step                int                `bson:"paso_alta"`
-	Revision            Revision           `bson:"revision"`
-	Documentos          Documentos         `bson:"documentos"`
-	CuentaDeposito      *CuentaMascara     `bson:"cuenta_deposito,omitempty"`
-	ReservasConfig      *ReservasConfig    `bson:"reservas_config,omitempty"`
-	CambiosPendientes   *CambiosPendientes `bson:"cambios_pendientes,omitempty"`
-	Sello               *Sello             `bson:"sello,omitempty"`
-	Cobros              *Cobros            `bson:"cobros,omitempty"`
-	AvisosPendientes    []string           `bson:"avisos_pendientes,omitempty"`
-	Version             int                `bson:"version"`
-	CreatedAt           time.Time          `bson:"creado_en"`
-	UpdatedAt           time.Time          `bson:"actualizado_en"`
+	Experiencias        []string        `bson:"experiencias,omitempty"`
+	AnioApertura        int             `bson:"anio_apertura,omitempty"`
+	WhatsApp            string          `bson:"whatsapp,omitempty"`
+	Redes               *Redes          `bson:"redes,omitempty"`
+	Schedules           []Horario       `bson:"horarios"`
+	ScheduleMin         []VentanaMin    `bson:"horario_min"`
+	Photos              []Foto          `bson:"fotos"`
+	Services            []string        `bson:"servicios"`
+	Accessibility       Accesibilidad   `bson:"accesibilidad"`
+	DietOptions         []string        `bson:"opciones_dieta"`
+	Allergens           []string        `bson:"alergenos"`
+	AcceptsReservations bool            `bson:"acepta_reservas"`
+	Rating              Calificacion    `bson:"calificacion"`
+	State               string          `bson:"estado"`
+	Plan                string          `bson:"plan"`
+	Verified            bool            `bson:"verificado"`
+	ExcellenceSeal      bool            `bson:"sello_excelencia"`
+	Coupons             int             `bson:"cupones_activos"`
+	Traffic             [][]int         `bson:"afluencia,omitempty"`
+	HighlightedUntil    *time.Time      `bson:"destacado_hasta,omitempty"`
+	Paused              *Pausa          `bson:"pausado,omitempty"`
+	DeletedAt           *time.Time      `bson:"eliminado_en,omitempty"`
+	QRCheckin           string          `bson:"qr_checkin"`
+	Step                int             `bson:"paso_alta"`
+	Revision            Revision        `bson:"revision"`
+	Documentos          Documentos      `bson:"documentos"`
+	CuentaDeposito      *CuentaMascara  `bson:"cuenta_deposito,omitempty"`
+	ReservasConfig      *ReservasConfig `bson:"reservas_config,omitempty"`
+	Sello               *Sello          `bson:"sello,omitempty"`
+	Cobros              *Cobros         `bson:"cobros,omitempty"`
+	AvisosPendientes    []string        `bson:"avisos_pendientes,omitempty"`
+	Version             int             `bson:"version"`
+	CreatedAt           time.Time       `bson:"creado_en"`
+	UpdatedAt           time.Time       `bson:"actualizado_en"`
 }

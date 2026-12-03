@@ -18,7 +18,7 @@ func TestNegociosInsignia_SoloConSelloVigente(t *testing.T) {
 	env.ClearRateLimits(t)
 	app := env.App()
 	duena := env.CreateUser(t, "duena-insignia@wherever.test")
-	b := env.AltaAprobada(t, duena, "Mezcalería Agave")
+	b := env.AltaPublicada(t, duena, "Mezcalería Agave")
 	token := merchantToken(t, duena.ID, "jti-insignia")
 	admin := env.CreateAdmin(t, "admin-insignia@wherever.test")
 	adminToken := testutil.ValidTokenFor(t, admin.ID.Hex(), "jti-admin-insignia", middleware.RoleAdmin)

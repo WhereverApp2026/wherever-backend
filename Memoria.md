@@ -1144,3 +1144,13 @@
 - Decisión: autor de lo conservado = `NombreAnonimo` («Usuario de Wherever») sin id ni foto en chat de grupo y `otro` de directos; reseñas ya lo hacían. El 404 del perfil ya era uniforme porque todo pide `estado: activo`.
 - A evitar: un `Purger` nuevo se registra con `RegisterPurger`, nunca después del documento del usuario; solo `account.Privacy` va con `RegisterLast`.
 - A evitar: las cuentas de medición en `eliminacion_pendiente` (purga 2026-12-21) se borran al vencer, como antes; no hay que cancelarlas.
+
+## NV-105 — Alta de negocio sin revisión del administrador (2026-12-03)
+- Estado: rama `nv-105-alta-sin-revision`. Pedido de Osmar: quitar la validación del administrador. `POST /negocios/{id}/publicar` deja el negocio `aprobado` al momento y `PATCH /negocios/{id}` aplica nombre, dirección, ubicación y datos de nv-90 sin `cambios_pendientes`. Fuera `enviar-revision`, `GET /admin/negocios` y `PATCH /admin/negocios/{id}/revision` (286 rutas). Spec en Borrador con evidencia.
+- Decisión D-1: la ruta se renombra a `publicar`. Porqué: la app cambia de todos modos (sobra «En revisión») y dos rutas serían código muerto. Hasta que la app se actualice, su envío da 404.
+- Decisión D-2: `verificado` queda en `false` al publicar; significaba que un administrador revisó los documentos.
+- Decisión: nombre y descripción pasan por las palabras bloqueadas (`negocios.RevisarTextos`) al publicar y al editar; antes el filtro era el administrador. Las fotos ya llegan moderadas (nv-45).
+- Se quedan: lectura auditada del expediente, importar, Sello y `/admin/moderacion`. `negocio_revisado` queda solo para el Sello.
+- Operación: tras desplegar, `go run ./scripts/publicar-pendientes` (cuenta) y `-aplicar` (publica los `en_revision`, aplica `cambios_pendientes`, programa el borrado de la INE y borra `ix_revision`); luego `go run ./scripts/recalcular-embeddings`.
+- Pendiente: ningún administrador puede despublicar un negocio ajeno (los reportes de nv-67 solo se marcan corregidos o descartados); si hace falta, otra spec. La app cambia a `publicar`, quita «En revisión» y deja de leer `cambios_pendientes`.
+- A evitar: un helper de prueba que crea un negocio «aprobado» se llama `AltaPublicada`; para uno no visible usa `AltaCompleta` (borrador en el paso 6).
