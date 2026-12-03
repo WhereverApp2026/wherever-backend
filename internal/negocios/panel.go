@@ -14,10 +14,6 @@ import (
 // esperan otras specs (reservas nv-59, cobros nv-60, cupones nv-61, reseñas nv-62). Ningún
 // módulo nuevo se importa desde aquí: llegan por las interfaces de este archivo.
 
-// EstadoCambiosPendientes es el filtro de la cola del administrador para nombre, dirección o
-// ubicación cambiados por un negocio ya aprobado (no es un `estado` del documento).
-const EstadoCambiosPendientes = "cambios_pendientes"
-
 // CobrosActivo es `cobros.estado` cuando nv-60 conectó la cuenta de Stripe.
 const CobrosActivo = "activo"
 
@@ -42,21 +38,6 @@ type ReservasConfig struct {
 	MaxPersonas int `bson:"max_personas,omitempty" json:"max_personas,omitempty"`
 	// CupoPorHora es el cupo por hora y día (nv-88); lo edita PUT /negocios/{id}/cupo.
 	CupoPorHora []CupoHora `bson:"cupo_por_hora,omitempty" json:"cupo_por_hora,omitempty"`
-}
-
-// CambiosPendientes guarda nombre, dirección, ubicación o los datos de nv-90 nuevos hasta que el administrador los
-// aplique; el negocio sigue publicado con los de antes.
-type CambiosPendientes struct {
-	Campos    []string   `bson:"campos"`
-	Nombre    string     `bson:"nombre,omitempty"`
-	Direccion *Direccion `bson:"direccion,omitempty"`
-	Ubicacion *Location  `bson:"ubicacion,omitempty"`
-	// Experiencias, AnioApertura, WhatsApp y Redes (nv-90); WhatsApp o Redes vacíos los quitan.
-	Experiencias []string  `bson:"experiencias,omitempty"`
-	AnioApertura int       `bson:"anio_apertura,omitempty"`
-	WhatsApp     *string   `bson:"whatsapp,omitempty"`
-	Redes        *Redes    `bson:"redes,omitempty"`
-	EnviadoEn    time.Time `bson:"enviado_en"`
 }
 
 // Sello es la última decisión del administrador sobre el Sello de Excelencia.

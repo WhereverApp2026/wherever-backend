@@ -17,7 +17,7 @@ func TestNegociosMenu_AltaEdicionOrdenYBusqueda(t *testing.T) {
 	env := authEnv(t)
 	app := env.App()
 	u := env.CreateUser(t, "duena-menu@wherever.test")
-	b := env.AltaAprobada(t, u, "Menú Local")
+	b := env.AltaPublicada(t, u, "Menú Local")
 	token := merchantToken(t, u.ID, "jti-menu")
 	base := "/api/v1/negocios/" + b.ID + "/menu"
 	public := "/api/v1/lugares/" + b.ID + "/menu"
@@ -72,7 +72,7 @@ func TestNegociosMenu_TopeYNoAprobado(t *testing.T) {
 	app := env.App()
 	ctx := context.Background()
 	u := env.CreateUser(t, "duena-tope@wherever.test")
-	b := env.AltaAprobada(t, u, "Tope Local")
+	b := env.AltaPublicada(t, u, "Tope Local")
 	token := merchantToken(t, u.ID, "jti-tope")
 	for i := range menu.MaxItems {
 		_, err := env.Menu.Crear(ctx, authtest.Comerciante(u), b.ID, menu.CrearRequest{Seccion: "Tacos", Nombre: fmt.Sprintf("Taco %d", i)})
@@ -82,7 +82,7 @@ func TestNegociosMenu_TopeYNoAprobado(t *testing.T) {
 	requireStatus(t, resp, http.StatusConflict)
 	assert.Contains(t, readAll(t, resp), "limite_menu")
 
-	// Un negocio en revisión no tiene menú público.
-	otra := env.AltaEnRevision(t, u, "En Revisión")
+	// Un negocio sin publicar no tiene menú público.
+	otra := env.AltaCompleta(t, u, "Sin Publicar")
 	requireStatus(t, sendJSON(t, app, http.MethodGet, "/api/v1/lugares/"+otra.ID+"/menu", nil, ""), http.StatusNotFound)
 }

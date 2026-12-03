@@ -75,25 +75,6 @@ type CuentaRequest struct {
 	Titular string `json:"titular" validate:"required,min=3,max=120"`
 }
 
-// DecisionRequest es la decisión del administrador.
-type DecisionRequest struct {
-	Decision string `json:"decision" validate:"required,oneof=aprobar rechazar"`
-	Motivo   string `json:"motivo" validate:"max=500"`
-}
-
-// Decisiones.
-const (
-	DecisionAprobar  = "aprobar"
-	DecisionRechazar = "rechazar"
-)
-
-// ColaQuery filtra la cola del administrador.
-type ColaQuery struct {
-	Estado string `query:"estado" validate:"omitempty,oneof=en_revision cambios_pendientes"`
-	Cursor string `query:"cursor" validate:"omitempty,max=300,cursor"`
-	Limit  int    `query:"limite" validate:"min=1,max=50"`
-}
-
 // LecturaQuery es el motivo obligatorio de cada lectura del administrador.
 type LecturaQuery struct {
 	Motivo string `query:"motivo" validate:"required,min=10,max=200"`
@@ -107,7 +88,8 @@ type FotoResponse struct {
 	Orden int    `json:"orden"`
 }
 
-// RevisionResponse es el estado de la revisión que ve el dueño.
+// RevisionResponse son las fechas de la publicación (nv-105: `enviado_en` y `revisado_en` son
+// el momento en que se publicó) y el motivo de un rechazo anterior a nv-105.
 type RevisionResponse struct {
 	EnviadoEn     *time.Time `json:"enviado_en,omitempty"`
 	RevisadoEn    *time.Time `json:"revisado_en,omitempty"`
@@ -161,25 +143,8 @@ func cobrosDe(c *negocios.Cobros) *CobrosResponse {
 	return &CobrosResponse{Estado: c.Estado}
 }
 
-// ColaItem es una fila de la cola del administrador: datos públicos y banderas, nada sensible.
-type ColaItem struct {
-	ID          string              `json:"id"`
-	Nombre      string              `json:"nombre"`
-	Categoria   string              `json:"categoria"`
-	Descripcion string              `json:"descripcion"`
-	Fotos       int                 `json:"fotos"`
-	Documentos  negocios.Documentos `json:"documentos"`
-	PasoAlta    int                 `json:"paso_alta"`
-	EnviadoEn   *time.Time          `json:"enviado_en,omitempty"`
-	DiasEspera  int                 `json:"dias_espera"`
-	Version     int                 `json:"version"`
-	DatosNegocio
-	// Cambios son los campos por revisar de un negocio ya aprobado (nv-56); con sus valores nuevos.
-	Cambios *CambiosResponse `json:"cambios_pendientes,omitempty"`
-}
-
-// DatosNegocio son experiencias, año, WhatsApp y redes (nv-90) como los ven el dueño y el
-// administrador; vacíos no salen.
+// DatosNegocio son experiencias, año, WhatsApp y redes (nv-90) como los ve el dueño; vacíos no
+// salen.
 type DatosNegocio struct {
 	Experiencias []string        `json:"experiencias,omitempty"`
 	AnioApertura int             `json:"anio_apertura,omitempty"`
@@ -193,33 +158,6 @@ func DatosDe(b negocios.Business) DatosNegocio {
 	if b.Redes != nil && !b.Redes.Vacia() {
 		r := *b.Redes
 		out.Redes = &r
-	}
-	return out
-}
-
-// CambiosResponse son nombre, dirección, ubicación o los datos de nv-90 nuevos de un negocio
-// aprobado (nv-56). Un WhatsApp o unas redes vacíos dicen que se quitan.
-type CambiosResponse struct {
-	Campos       []string            `json:"campos"`
-	Nombre       string              `json:"nombre,omitempty"`
-	Direccion    *negocios.Direccion `json:"direccion,omitempty"`
-	Ubicacion    *Ubicacion          `json:"ubicacion,omitempty"`
-	Experiencias []string            `json:"experiencias,omitempty"`
-	AnioApertura int                 `json:"anio_apertura,omitempty"`
-	WhatsApp     *string             `json:"whatsapp,omitempty"`
-	Redes        *negocios.Redes     `json:"redes,omitempty"`
-	EnviadoEn    time.Time           `json:"enviado_en"`
-}
-
-// CambiosDe arma CambiosResponse de lo que espera revisión; nil sin cambios.
-func CambiosDe(c *negocios.CambiosPendientes) *CambiosResponse {
-	if c == nil {
-		return nil
-	}
-	out := &CambiosResponse{Campos: nonNil(c.Campos), Nombre: c.Nombre, Direccion: c.Direccion, Experiencias: c.Experiencias,
-		AnioApertura: c.AnioApertura, WhatsApp: c.WhatsApp, Redes: c.Redes, EnviadoEn: c.EnviadoEn.UTC()}
-	if c.Ubicacion != nil {
-		out.Ubicacion = &Ubicacion{Type: c.Ubicacion.Type, Coordinates: c.Ubicacion.Coordinates}
 	}
 	return out
 }
@@ -259,20 +197,4 @@ func fotosResponse(fotos []negocios.Foto) []FotoResponse {
 		out = append(out, FotoResponse{ID: f.ImagenID, URL: f.URL, Tipo: f.Tipo, Orden: f.Orden})
 	}
 	return out
-}
-
-func colaItem(b negocios.Business, now time.Time) ColaItem {
-	sent := b.Revision.EnviadoEn
-	cambios := CambiosDe(b.CambiosPendientes)
-	if cambios != nil {
-		at := b.CambiosPendientes.EnviadoEn
-		sent = &at
-	}
-	dias := 0
-	if sent != nil {
-		dias = int(now.Sub(*sent).Hours() / 24)
-	}
-	return ColaItem{ID: b.ID.Hex(), Nombre: b.Name, Categoria: b.Category, Descripcion: b.Description, Fotos: len(b.Photos),
-		Documentos: b.Documentos, PasoAlta: b.Step, EnviadoEn: sent, DiasEspera: dias, Version: b.Version, Cambios: cambios,
-		DatosNegocio: DatosDe(b)}
 }

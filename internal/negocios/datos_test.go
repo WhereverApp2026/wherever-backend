@@ -95,6 +95,17 @@ func TestRevisarRedes(t *testing.T) {
 	assert.Equal(t, 503, appErr.Kind.Status())
 }
 
+// Sin revisión del administrador (nv-105), nombre y descripción pasan por las palabras bloqueadas.
+func TestRevisarTextos_MarcaElCampo(t *testing.T) {
+	ctx := context.Background()
+	assert.NoError(t, RevisarTextos(ctx, textoFijo{malo: true}, CampoTexto{Campo: "nombre", Texto: "  "}), "vacío no se revisa")
+	err := RevisarTextos(ctx, textoFijo{malo: true}, CampoTexto{Campo: "descripcion", Texto: "texto"})
+	var appErr *apperr.Error
+	require.ErrorAs(t, err, &appErr)
+	assert.Equal(t, 422, appErr.Kind.Status())
+	assert.Equal(t, "descripcion", appErr.Fields[0].Field)
+}
+
 func TestExperienciaDeHoraYCompania(t *testing.T) {
 	mx := MexicoCity()
 	assert.Equal(t, ExperienciaDesayuno, ExperienciaDeHora(time.Date(2026, 11, 23, 8, 0, 0, 0, mx)))

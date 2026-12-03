@@ -89,21 +89,12 @@ func (e *Env) AltaCompleta(t testing.TB, u usuarios.User, nombre string) alta.Ne
 	return b
 }
 
-// AltaEnRevision es AltaCompleta más el envío a revisión.
-func (e *Env) AltaEnRevision(t testing.TB, u usuarios.User, nombre string) alta.NegocioResponse {
+// AltaPublicada es AltaCompleta más la publicación (nv-105: sin revisión de un administrador; el
+// panel de nv-56 parte de un negocio publicado).
+func (e *Env) AltaPublicada(t testing.TB, u usuarios.User, nombre string) alta.NegocioResponse {
 	t.Helper()
 	b := e.AltaCompleta(t, u, nombre)
-	out, err := e.Alta.EnviarRevision(context.Background(), Comerciante(u), b.ID)
-	require.NoError(t, err)
-	return out
-}
-
-// AltaAprobada es AltaEnRevision más la aprobación de un administrador (nv-56: el panel parte
-// de un negocio aprobado).
-func (e *Env) AltaAprobada(t testing.TB, u usuarios.User, nombre string) alta.NegocioResponse {
-	t.Helper()
-	b := e.AltaEnRevision(t, u, nombre)
-	out, err := e.Alta.Decidir(context.Background(), ClaimsDe(bson.NewObjectID().Hex(), middleware.RoleAdmin), b.ID, b.Version, alta.DecisionRequest{Decision: alta.DecisionAprobar})
+	out, err := e.Alta.Publicar(context.Background(), Comerciante(u), b.ID)
 	require.NoError(t, err)
 	return out
 }

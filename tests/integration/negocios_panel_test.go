@@ -98,7 +98,7 @@ func TestNegociosPanel_FuentesNullYLenta(t *testing.T) {
 	env := authEnv(t)
 	app := env.App()
 	u := env.CreateUser(t, "duena-panel@wherever.test")
-	b := env.AltaAprobada(t, u, "Panel Fonda")
+	b := env.AltaPublicada(t, u, "Panel Fonda")
 	token := merchantToken(t, u.ID, "jti-panel")
 	path := "/api/v1/negocios/" + b.ID + "/panel"
 
@@ -136,15 +136,14 @@ func TestNegociosPanel_FuentesNullYLenta(t *testing.T) {
 	assert.Less(t, time.Since(inicio), time.Second)
 }
 
-func TestNegociosPanel_PerfilYCambiosPendientes(t *testing.T) {
+// nv-105: nombre, horarios y demás se aplican al momento, sin revisión del administrador.
+func TestNegociosPanel_PerfilSeAplicaAlMomento(t *testing.T) {
 	env := authEnv(t)
 	app := env.App()
 	ctx := context.Background()
 	u := env.CreateUser(t, "duena-perfil@wherever.test")
-	b := env.AltaAprobada(t, u, "Perfil Original")
+	b := env.AltaPublicada(t, u, "Perfil Original")
 	token := merchantToken(t, u.ID, "jti-perfil")
-	admin := env.CreateAdmin(t, "admin-perfil@wherever.test")
-	adminToken := testutil.ValidTokenFor(t, admin.ID.Hex(), "jti-admin-perfil", middleware.RoleAdmin)
 	path := "/api/v1/negocios/" + b.ID
 
 	requireStatus(t, sendJSON(t, app, http.MethodPatch, path, map[string]any{"descripcion": "x"}, token), http.StatusBadRequest)
@@ -154,36 +153,21 @@ func TestNegociosPanel_PerfilYCambiosPendientes(t *testing.T) {
 	resp := withIfMatch(t, app, http.MethodPatch, path, map[string]any{"horarios": horarios, "nombre": "Perfil Nuevo"}, token, b.Version)
 	requireStatus(t, resp, http.StatusOK)
 	body := decode(t, resp)
-	assert.Equal(t, "Perfil Original", body["nombre"], "el nombre espera al administrador")
-	assert.Equal(t, []any{"nombre"}, obj(t, body["cambios_pendientes"])["campos"])
-	version := versionDe(t, body)
+	assert.Equal(t, "Perfil Nuevo", body["nombre"])
+	assert.NotContains(t, body, "cambios_pendientes")
 
 	oid, err := bson.ObjectIDFromHex(b.ID)
 	require.NoError(t, err)
 	stored, err := negocios.NewRepository(env.Mongo.DB()).FindByID(ctx, oid)
 	require.NoError(t, err)
 	assert.Equal(t, negocios.DeriveScheduleMin([]negocios.Horario{{Dia: 2, Abre: "08:00", Cierra: "16:00"}}), stored.ScheduleMin, "recalcula horario_min")
+	assert.Equal(t, "perfil nuevo", stored.NormalizedName)
+	assert.Equal(t, negocios.StatusApproved, stored.State)
 
-	// Sigue publicado con el nombre de antes.
-	resp = sendJSON(t, app, http.MethodGet, "/api/v1/lugares/"+b.ID, nil, "")
-	requireStatus(t, resp, http.StatusOK)
-	assert.Equal(t, "Perfil Original", decode(t, resp)["nombre"])
-
-	resp = sendJSON(t, app, http.MethodGet, "/api/v1/admin/negocios?estado=cambios_pendientes", nil, adminToken)
-	requireStatus(t, resp, http.StatusOK)
-	items := list(t, decode(t, resp)["items"])
-	require.Len(t, items, 1)
-	assert.Equal(t, "Perfil Nuevo", obj(t, obj(t, items[0])["cambios_pendientes"])["nombre"])
-
-	resp = withIfMatch(t, app, http.MethodPatch, "/api/v1/admin/negocios/"+b.ID+"/revision", map[string]any{"decision": "aprobar"}, adminToken, version)
-	requireStatus(t, resp, http.StatusOK)
+	// La ficha pública ya trae el nombre nuevo (se invalidó la caché).
 	resp = sendJSON(t, app, http.MethodGet, "/api/v1/lugares/"+b.ID, nil, "")
 	requireStatus(t, resp, http.StatusOK)
 	assert.Equal(t, "Perfil Nuevo", decode(t, resp)["nombre"])
-	stored, err = negocios.NewRepository(env.Mongo.DB()).FindByID(ctx, oid)
-	require.NoError(t, err)
-	assert.Nil(t, stored.CambiosPendientes)
-	assert.Equal(t, negocios.StatusApproved, stored.State)
 }
 
 func TestNegociosPanel_PausaObservadorYReanudacion(t *testing.T) {
@@ -193,7 +177,7 @@ func TestNegociosPanel_PausaObservadorYReanudacion(t *testing.T) {
 	obs := &observadorPrueba{}
 	env.Panel.WithObservadores(negocios.Observadores{obs})
 	u := env.CreateUser(t, "duena-pausa@wherever.test")
-	b := env.AltaAprobada(t, u, "Pausa Local")
+	b := env.AltaPublicada(t, u, "Pausa Local")
 	token := merchantToken(t, u.ID, "jti-pausa")
 	path := "/api/v1/negocios/" + b.ID + "/pausa"
 
@@ -237,7 +221,7 @@ func TestNegociosPanel_ReservasConfigYQR(t *testing.T) {
 	env := authEnv(t)
 	app := env.App()
 	u := env.CreateUser(t, "duena-reservas@wherever.test")
-	b := env.AltaAprobada(t, u, "Reservas Local")
+	b := env.AltaPublicada(t, u, "Reservas Local")
 	token := merchantToken(t, u.ID, "jti-reservas")
 	path := "/api/v1/negocios/" + b.ID + "/reservas-config"
 	mios := func() map[string]any {
@@ -292,7 +276,7 @@ func TestNegociosPanel_BajaYSello(t *testing.T) {
 	obs := &observadorPrueba{}
 	env.Panel.WithObservadores(negocios.Observadores{obs})
 	u := env.CreateUser(t, "duena-baja@wherever.test")
-	b := env.AltaAprobada(t, u, "Baja Local")
+	b := env.AltaPublicada(t, u, "Baja Local")
 	token := merchantToken(t, u.ID, "jti-baja")
 	admin := env.CreateAdmin(t, "admin-sello@wherever.test")
 	adminToken := testutil.ValidTokenFor(t, admin.ID.Hex(), "jti-admin-sello", middleware.RoleAdmin)

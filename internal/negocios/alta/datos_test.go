@@ -44,26 +44,13 @@ func TestPaso2_WhatsAppYRedes(t *testing.T) {
 	assert.Empty(t, fields)
 }
 
-func TestSetDatosCambios(t *testing.T) {
-	wa := ""
-	set := setDatosCambios(bson.D{}, &negocios.CambiosPendientes{Experiencias: []string{"paseo"}, AnioApertura: 1990, WhatsApp: &wa,
-		Redes: &negocios.Redes{Instagram: "cafe"}})
-	keys := []string{}
-	for _, e := range set {
-		keys = append(keys, e.Key)
-	}
-	assert.Equal(t, []string{"experiencias", "anio_apertura", "whatsapp", "redes"}, keys)
-	assert.Empty(t, setDatosCambios(bson.D{}, &negocios.CambiosPendientes{}))
-}
-
-func TestColaItem_MuestraDatosYCambios(t *testing.T) {
-	wa := "+527731234567"
-	b := negocios.Business{ID: bson.NewObjectID(), AnioApertura: 1990, Redes: &negocios.Redes{},
-		CambiosPendientes: &negocios.CambiosPendientes{Campos: []string{"whatsapp"}, WhatsApp: &wa, EnviadoEn: time.Now()}}
-	it := colaItem(b, time.Now())
-	assert.Equal(t, 1990, it.AnioApertura)
-	assert.Nil(t, it.Redes, "redes vacías no salen")
-	require.NotNil(t, it.Cambios)
-	assert.Equal(t, &wa, it.Cambios.WhatsApp)
-	assert.NotNil(t, it.EnviadoEn)
+func TestDatosDe_RedesVaciasNoSalen(t *testing.T) {
+	b := negocios.Business{ID: bson.NewObjectID(), AnioApertura: 1990, WhatsApp: "+527731234567", Redes: &negocios.Redes{}}
+	d := DatosDe(b)
+	assert.Equal(t, 1990, d.AnioApertura)
+	assert.Equal(t, "+527731234567", d.WhatsApp)
+	assert.Nil(t, d.Redes, "redes vacías no salen")
+	d = DatosDe(negocios.Business{Redes: &negocios.Redes{Instagram: "cafe"}})
+	require.NotNil(t, d.Redes)
+	assert.Equal(t, "cafe", d.Redes.Instagram)
 }

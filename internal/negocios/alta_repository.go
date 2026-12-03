@@ -27,12 +27,6 @@ const OrigenAlta = "alta"
 // OpenStates son los estados de un alta abierta: cuentan para el tope de 3 (nv-55).
 var OpenStates = []string{StatusDraft, StatusReview}
 
-// QueuePosition es la posición del cursor de la cola del administrador.
-type QueuePosition struct {
-	SentAt time.Time
-	ID     bson.ObjectID
-}
-
 // InsertDraft crea un negocio en borrador. No escribe `ubicacion`: el índice 2dsphere rechaza
 // un punto vacío, y el borrador aún no lo tiene (paso 2).
 func (r *Repository) InsertDraft(ctx context.Context, b *Business) error {
@@ -112,32 +106,6 @@ func (r *Repository) ListByOwner(ctx context.Context, owner bson.ObjectID) ([]Bu
 // y devuelve el documento nuevo. ErrNoAplica si no coincide.
 func (r *Repository) ApplyIf(ctx context.Context, filter, set bson.D) (Business, error) {
 	return r.ChangeIf(ctx, filter, set)
-}
-
-// Queue trae hasta limit+1 negocios de la cola, del envío más viejo al más nuevo. Con
-// EstadoCambiosPendientes trae los aprobados o pausados con `cambios_pendientes` (nv-56); si no,
-// los del estado (ix_revision).
-func (r *Repository) Queue(ctx context.Context, state string, after *QueuePosition, limit int) ([]Business, error) {
-	sentField := "revision.enviado_en"
-	filter := bson.D{{Key: "estado", Value: state}, {Key: "eliminado_en", Value: bson.D{{Key: "$exists", Value: false}}}}
-	if state == EstadoCambiosPendientes {
-		sentField = "cambios_pendientes.enviado_en"
-		filter = bson.D{{Key: "cambios_pendientes", Value: bson.D{{Key: "$exists", Value: true}}}, {Key: "eliminado_en", Value: bson.D{{Key: "$exists", Value: false}}}}
-	}
-	if after != nil {
-		filter = append(filter, bson.E{Key: "$or", Value: bson.A{
-			bson.D{{Key: sentField, Value: bson.D{{Key: "$gt", Value: after.SentAt}}}},
-			bson.D{{Key: sentField, Value: after.SentAt}, {Key: "_id", Value: bson.D{{Key: "$gt", Value: after.ID}}}},
-		}})
-	}
-	cur, err := r.col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: sentField, Value: 1}, {Key: "_id", Value: 1}}).
-		SetLimit(int64(limit+1)))
-	if err != nil {
-		return nil, err
-	}
-	out := []Business{}
-	return out, cur.All(ctx, &out)
 }
 
 // SoftDeleteByOwner da de baja los negocios de la persona (ARCO, nv-55): dejan de verse en

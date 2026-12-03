@@ -11,8 +11,8 @@ import (
 	"github.com/WhereverApp2026/wherever-backend/internal/negocios/alta"
 )
 
-// PerfilRequest cambia solo los campos que vienen. `nombre`, `direccion`, `ubicacion` y los
-// datos de nv-90 quedan en `cambios_pendientes` hasta que el administrador los aplique.
+// PerfilRequest cambia al momento solo los campos que vienen (nv-105: sin revisión del
+// administrador).
 type PerfilRequest struct {
 	Nombre         *string                 `json:"nombre" validate:"omitempty,min=3,max=60"`
 	Descripcion    *string                 `json:"descripcion" validate:"omitempty,max=300"`
@@ -27,7 +27,7 @@ type PerfilRequest struct {
 	Alergenos      *[]string               `json:"alergenos"`
 	Accesibilidad  *negocios.Accesibilidad `json:"accesibilidad"`
 	Telefono       *string                 `json:"telefono" validate:"omitempty,max=20"`
-	// Datos de nv-90: van a revisión como nombre y dirección. WhatsApp o redes vacíos los quitan.
+	// Datos de nv-90. WhatsApp o redes vacíos los quitan.
 	Experiencias *[]string       `json:"experiencias" validate:"omitempty,max=4"`
 	AnioApertura *int            `json:"anio_apertura"`
 	WhatsApp     *string         `json:"whatsapp" validate:"omitempty,max=25"`
@@ -114,27 +114,26 @@ type PausaResponse struct {
 
 // PerfilResponse es el negocio como lo edita su dueño en P-52. Nunca lleva el expediente.
 type PerfilResponse struct {
-	ID                string                   `json:"id"`
-	Nombre            string                   `json:"nombre"`
-	Categoria         string                   `json:"categoria"`
-	Descripcion       string                   `json:"descripcion"`
-	Direccion         negocios.Direccion       `json:"direccion"`
-	Ubicacion         *alta.Ubicacion          `json:"ubicacion"`
-	Telefono          string                   `json:"telefono"`
-	Horarios          []negocios.Horario       `json:"horarios"`
-	NivelPrecio       int                      `json:"nivel_precio"`
-	PrecioPromedio    int                      `json:"precio_promedio"`
-	Servicios         []string                 `json:"servicios"`
-	OpcionesDieta     []string                 `json:"opciones_dieta"`
-	Alergenos         []string                 `json:"alergenos"`
-	Accesibilidad     negocios.Accesibilidad   `json:"accesibilidad"`
-	Estado            string                   `json:"estado"`
-	Pausado           *PausaResponse           `json:"pausado"`
-	CambiosPendientes *alta.CambiosResponse    `json:"cambios_pendientes"`
-	ReservasConfig    *negocios.ReservasConfig `json:"reservas_config"`
-	SelloExcelencia   bool                     `json:"sello_excelencia"`
-	Version           int                      `json:"version"`
-	ActualizadoEn     time.Time                `json:"actualizado_en"`
+	ID              string                   `json:"id"`
+	Nombre          string                   `json:"nombre"`
+	Categoria       string                   `json:"categoria"`
+	Descripcion     string                   `json:"descripcion"`
+	Direccion       negocios.Direccion       `json:"direccion"`
+	Ubicacion       *alta.Ubicacion          `json:"ubicacion"`
+	Telefono        string                   `json:"telefono"`
+	Horarios        []negocios.Horario       `json:"horarios"`
+	NivelPrecio     int                      `json:"nivel_precio"`
+	PrecioPromedio  int                      `json:"precio_promedio"`
+	Servicios       []string                 `json:"servicios"`
+	OpcionesDieta   []string                 `json:"opciones_dieta"`
+	Alergenos       []string                 `json:"alergenos"`
+	Accesibilidad   negocios.Accesibilidad   `json:"accesibilidad"`
+	Estado          string                   `json:"estado"`
+	Pausado         *PausaResponse           `json:"pausado"`
+	ReservasConfig  *negocios.ReservasConfig `json:"reservas_config"`
+	SelloExcelencia bool                     `json:"sello_excelencia"`
+	Version         int                      `json:"version"`
+	ActualizadoEn   time.Time                `json:"actualizado_en"`
 	alta.DatosNegocio
 }
 
@@ -171,12 +170,6 @@ type ProximaResponse struct {
 	Personas int       `json:"personas"`
 }
 
-// CambiosResumen dice qué campos esperan al administrador.
-type CambiosResumen struct {
-	Campos    []string  `json:"campos"`
-	EnviadoEn time.Time `json:"enviado_en"`
-}
-
 // PanelResponse es el resumen del día (P-47). Un campo de una fuente sin registrar o caída va
 // en null y la app muestra «—».
 type PanelResponse struct {
@@ -184,7 +177,6 @@ type PanelResponse struct {
 	Nombre                 string           `json:"nombre"`
 	Estado                 string           `json:"estado"`
 	Pausado                *PausaResponse   `json:"pausado"`
-	CambiosPendientes      *CambiosResumen  `json:"cambios_pendientes"`
 	DatosFiscalesCompletos *bool            `json:"datos_fiscales_completos"`
 	CuentaDeposito         *CuentaResponse  `json:"cuenta_deposito"`
 	ReservasHoy            *int             `json:"reservas_hoy"`
@@ -219,7 +211,7 @@ func perfilResponse(b negocios.Business) PerfilResponse {
 		Horarios: nonNil(b.Schedules), NivelPrecio: b.PriceLevel, PrecioPromedio: b.AveragePrice, Servicios: nonNil(b.Services),
 		OpcionesDieta: nonNil(b.DietOptions), Alergenos: nonNil(b.Allergens), Accesibilidad: b.Accessibility, Estado: b.State,
 		Pausado: pausaResponse(b.Paused), ReservasConfig: b.ReservasConfig, SelloExcelencia: b.ExcellenceSeal, Version: b.Version,
-		ActualizadoEn: b.UpdatedAt.UTC(), DatosNegocio: alta.DatosDe(b), CambiosPendientes: alta.CambiosDe(b.CambiosPendientes),
+		ActualizadoEn: b.UpdatedAt.UTC(), DatosNegocio: alta.DatosDe(b),
 	}
 	if b.Location.Type == "Point" {
 		out.Ubicacion = &alta.Ubicacion{Type: b.Location.Type, Coordinates: b.Location.Coordinates}

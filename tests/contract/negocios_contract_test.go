@@ -91,7 +91,7 @@ func TestContract_Negocios(t *testing.T) {
 	check(t, "negocios/lugares_ficha_datos_200", status, body)
 }
 
-// TestContract_NegociosAlta fija el alta en borrador y la cola del administrador (nv-55).
+// TestContract_NegociosAlta fija el alta en borrador y la publicación (nv-55, nv-105).
 func TestContract_NegociosAlta(t *testing.T) {
 	env := authtest.New(t, mongoClient, redisClient, testutil.Config(config.EnvProd))
 	app := env.App()
@@ -100,11 +100,10 @@ func TestContract_NegociosAlta(t *testing.T) {
 	status, body := call(t, app, http.MethodPost, "/api/v1/negocios", map[string]string{"nombre": "Contrato Alta", "categoria": "restaurante", "descripcion": "Alta de contrato"}, token)
 	check(t, "negocios/alta_crear_201", status, body)
 
-	env.AltaEnRevision(t, duena, "Contrato Revision")
-	admin := env.CreateAdmin(t, "admin-alta-contrato@wherever.test")
-	adminToken := testutil.ValidTokenFor(t, admin.ID.Hex(), "jti-admin-alta-contrato", middleware.RoleAdmin)
-	status, body = call(t, app, http.MethodGet, "/api/v1/admin/negocios?estado=en_revision", nil, adminToken)
-	check(t, "negocios/admin_cola_200", status, body)
+	completa := env.AltaCompleta(t, duena, "Contrato Publicar")
+	comerciante := testutil.ValidTokenFor(t, duena.ID.Hex(), "jti-duena-publicar-contrato", middleware.RoleConsumer, middleware.RoleMerchant)
+	status, body = call(t, app, http.MethodPost, "/api/v1/negocios/"+completa.ID+"/publicar", nil, comerciante)
+	check(t, "negocios/alta_publicar_200", status, body)
 }
 
 // TestContract_NegociosPanel fija el panel sin fuentes, «Horas y cupo» (lo lee nv-59) y el menú
@@ -113,7 +112,7 @@ func TestContract_NegociosPanel(t *testing.T) {
 	env := authtest.New(t, mongoClient, redisClient, testutil.Config(config.EnvProd))
 	app := env.App()
 	duena := env.CreateUser(t, "duena-panel-contrato@wherever.test")
-	b := env.AltaAprobada(t, duena, "Contrato Panel")
+	b := env.AltaPublicada(t, duena, "Contrato Panel")
 	token := testutil.ValidTokenFor(t, duena.ID.Hex(), "jti-panel-contrato", middleware.RoleConsumer, middleware.RoleMerchant)
 
 	status, body := call(t, app, http.MethodGet, "/api/v1/negocios/"+b.ID+"/panel", nil, token)

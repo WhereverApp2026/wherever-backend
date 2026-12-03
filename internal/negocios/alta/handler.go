@@ -12,7 +12,6 @@ import (
 	"github.com/WhereverApp2026/wherever-backend/internal/http/middleware"
 	"github.com/WhereverApp2026/wherever-backend/internal/negocios/expediente"
 	"github.com/WhereverApp2026/wherever-backend/internal/shared/apperr"
-	"github.com/WhereverApp2026/wherever-backend/internal/shared/pagination"
 	"github.com/WhereverApp2026/wherever-backend/internal/shared/validation"
 )
 
@@ -44,7 +43,7 @@ func (h *Handler) WithActiveGuard(guard fiber.Handler) *Handler {
 	return h
 }
 
-// Routes registra el alta, el expediente y la revisión. Cumple httpapi.Module. `/negocios/mios`
+// Routes registra el alta, el expediente y la publicación. Cumple httpapi.Module. `/negocios/mios`
 // va antes de las rutas con `:id`.
 func (h *Handler) Routes(v1 fiber.Router, limiter *middleware.Limiter) {
 	dueno := middleware.RequireRoles(middleware.RoleMerchant)
@@ -61,12 +60,10 @@ func (h *Handler) Routes(v1 fiber.Router, limiter *middleware.Limiter) {
 	v1.Get("/negocios/:id/documentos/:tipo", h.with(dueno, h.leerDocumento)...)
 	v1.Put("/negocios/:id/datos-fiscales", h.with(dueno, expedienteRate, h.fiscales)...)
 	v1.Put("/negocios/:id/cuenta-deposito", h.with(dueno, expedienteRate, h.cuenta)...)
-	v1.Post("/negocios/:id/enviar-revision", h.with(dueno, h.enviar)...)
+	v1.Post("/negocios/:id/publicar", h.with(dueno, h.publicar)...)
 
 	admin := []fiber.Handler{limiter.Window(politicaAdmin, limiteAdmin, ventanaAdmin), middleware.RequireRoles(middleware.RoleAdmin)}
-	v1.Get("/admin/negocios", append(admin, h.cola)...)
 	v1.Get("/admin/negocios/:id/documentos/:tipo", append(admin, h.leerAdmin)...)
-	v1.Patch("/admin/negocios/:id/revision", append(admin, h.decidir)...)
 }
 
 // with arma la cadena: rol (401/403), cuenta activa y lo demás.
@@ -265,23 +262,8 @@ func (h *Handler) cuenta(c *fiber.Ctx) error {
 	return noStore(c, fiber.StatusOK, out)
 }
 
-func (h *Handler) enviar(c *fiber.Ctx) error {
-	out, err := h.svc.EnviarRevision(c.UserContext(), claims(c), c.Params("id"))
-	if err != nil {
-		return err
-	}
-	return noStore(c, fiber.StatusOK, out)
-}
-
-func (h *Handler) cola(c *fiber.Ctx) error {
-	q := ColaQuery{Limit: pagination.DefaultLimit}
-	if err := c.QueryParser(&q); err != nil {
-		return apperr.BadRequest("parámetros inválidos")
-	}
-	if err := h.validator.Struct(q); err != nil {
-		return err
-	}
-	out, err := h.svc.Cola(c.UserContext(), q)
+func (h *Handler) publicar(c *fiber.Ctx) error {
+	out, err := h.svc.Publicar(c.UserContext(), claims(c), c.Params("id"))
 	if err != nil {
 		return err
 	}
@@ -302,20 +284,4 @@ func (h *Handler) leerAdmin(c *fiber.Ctx) error {
 		return err
 	}
 	return entregar(c, out)
-}
-
-func (h *Handler) decidir(c *fiber.Ctx) error {
-	version, err := ifMatch(c)
-	if err != nil {
-		return err
-	}
-	var req DecisionRequest
-	if err := h.bind(c, &req); err != nil {
-		return err
-	}
-	out, err := h.svc.Decidir(c.UserContext(), claims(c), c.Params("id"), version, req)
-	if err != nil {
-		return err
-	}
-	return noStore(c, fiber.StatusOK, out)
 }

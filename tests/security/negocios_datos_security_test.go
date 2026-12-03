@@ -21,7 +21,7 @@ func TestNegociosDatosSecurity_PropiedadEsquemasYFicha(t *testing.T) {
 	env := authEnv(t)
 	app := env.App()
 	duena := env.CreateUser(t, "duena-datos-seg@wherever.test")
-	b := env.AltaAprobada(t, duena, "Datos Seguros")
+	b := env.AltaPublicada(t, duena, "Datos Seguros")
 	duenaToken := testutil.ValidTokenFor(t, duena.ID.Hex(), "jti-duena-datos-seg", middleware.RoleConsumer, middleware.RoleMerchant)
 	otra := env.CreateUser(t, "otra-datos-seg@wherever.test")
 	otraToken := testutil.ValidTokenFor(t, otra.ID.Hex(), "jti-otra-datos-seg", middleware.RoleConsumer, middleware.RoleMerchant)

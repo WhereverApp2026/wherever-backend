@@ -34,11 +34,11 @@ func TestEventosSecurity_RolesYPropiedad(t *testing.T) {
 		assert.Equal(t, http.StatusUnauthorized, sendIfMatch(t, app, r[0], r[1], map[string]string{"titulo": "x"}, "").status, r[0]+" "+r[1])
 	}
 	duena := env.CreateUser(t, "eventos-sec-duena@wherever.test")
-	b := env.AltaAprobada(t, duena, "Eventos seguridad")
+	b := env.AltaPublicada(t, duena, "Eventos seguridad")
 	owner := testutil.ValidTokenFor(t, duena.ID.Hex(), "jti-eventos-sec-duena", middleware.RoleConsumer, middleware.RoleMerchant)
 	consumer := testutil.ValidTokenFor(t, env.CreateUser(t, "eventos-sec-cons@wherever.test").ID.Hex(), "jti-eventos-sec-cons", middleware.RoleConsumer)
 	otra := env.CreateUser(t, "eventos-sec-otra@wherever.test")
-	env.AltaAprobada(t, otra, "Otro seguridad")
+	env.AltaPublicada(t, otra, "Otro seguridad")
 	other := testutil.ValidTokenFor(t, otra.ID.Hex(), "jti-eventos-sec-otra", middleware.RoleConsumer, middleware.RoleMerchant)
 
 	assert.Equal(t, http.StatusForbidden, send(t, app, http.MethodPost, "/api/v1/eventos", eventoSeguro(b.ID), consumer).status)

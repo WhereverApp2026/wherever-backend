@@ -38,7 +38,7 @@ func newEventos(t *testing.T, prefix string) eventosSetup {
 	env := authEnv(t)
 	env.ClearRateLimits(t)
 	duena := env.CreateUser(t, prefix+"-duena@wherever.test")
-	b := env.AltaAprobada(t, duena, "Eventos "+prefix)
+	b := env.AltaPublicada(t, duena, "Eventos "+prefix)
 	admin := env.CreateAdmin(t, prefix+"-admin@wherever.test")
 	return eventosSetup{
 		env: env, app: env.App(), merchID: duena.ID, negocio: b.ID,
@@ -138,13 +138,13 @@ func TestEventos_CrearPermisosEditarYBorrar(t *testing.T) {
 	s := newEventos(t, "crud")
 	manana := time.Now().Add(24 * time.Hour)
 	otra := s.env.CreateUser(t, "crud-otra@wherever.test")
-	otroNegocio := s.env.AltaAprobada(t, otra, "Otro negocio crud")
+	otroNegocio := s.env.AltaPublicada(t, otra, "Otro negocio crud")
 	otraToken := testutil.ValidTokenFor(t, otra.ID.Hex(), "jti-crud-otra", middleware.RoleConsumer, middleware.RoleMerchant)
 
 	status, _, _ := eventoCall(t, s.app, http.MethodPost, eventosPath, eventoBody("Ajeno", otroNegocio.ID, manana, 0), s.merchant, "")
 	assert.Equal(t, http.StatusForbidden, status, "negocio ajeno")
-	enRevision := s.env.AltaEnRevision(t, s.env.CreateUser(t, "crud-rev@wherever.test"), "En revisión crud")
-	status, _, _ = eventoCall(t, s.app, http.MethodPost, eventosPath, eventoBody("Sin aprobar", enRevision.ID, manana, 0), s.merchant, "")
+	borrador := s.env.AltaCompleta(t, s.env.CreateUser(t, "crud-rev@wherever.test"), "Borrador crud")
+	status, _, _ = eventoCall(t, s.app, http.MethodPost, eventosPath, eventoBody("Sin publicar", borrador.ID, manana, 0), s.merchant, "")
 	assert.Equal(t, http.StatusForbidden, status)
 	status, _, _ = eventoCall(t, s.app, http.MethodPost, eventosPath, eventoBody("Sin negocio", "", manana, 0), s.merchant, "")
 	assert.Equal(t, http.StatusUnprocessableEntity, status)

@@ -96,76 +96,67 @@ func TestNegociosAlta_PasoAPasoRolYTope(t *testing.T) {
 	assert.Len(t, list(t, decode(t, resp)["items"]), 3)
 }
 
-func TestNegociosAlta_EnviarConFaltantesYCompleto(t *testing.T) {
+// nv-105: el alta se publica sin revisión de un administrador.
+func TestNegociosAlta_PublicarConFaltantesYCompleto(t *testing.T) {
 	env := authEnv(t)
+	app := env.App()
 	ctx := context.Background()
 	u := env.CreateUser(t, "duena-envio@wherever.test")
 	cl := authtest.Comerciante(u)
 
 	b, err := env.Alta.Crear(ctx, cl, alta.CrearRequest{Nombre: "Cafetería Luna", Categoria: "cafeteria"})
 	require.NoError(t, err)
-	_, err = env.Alta.EnviarRevision(ctx, cl, b.ID)
+	_, err = env.Alta.Publicar(ctx, cl, b.ID)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "validacion")
 
 	done := env.AltaCompleta(t, u, "Cafetería Sol")
-	sent, err := env.Alta.EnviarRevision(ctx, cl, done.ID)
+	requireStatus(t, sendJSON(t, app, http.MethodGet, "/api/v1/lugares/"+done.ID, nil, ""), http.StatusNotFound)
+	sent, err := env.Alta.Publicar(ctx, cl, done.ID)
 	require.NoError(t, err)
-	assert.Equal(t, negocios.StatusReview, sent.Estado)
+	assert.Equal(t, negocios.StatusApproved, sent.Estado)
+	assert.Equal(t, negocios.StepComplete, sent.PasoAlta)
 	require.NotNil(t, sent.Revision.EnviadoEn)
+	assert.False(t, sent.Verificado, "nadie revisó los documentos")
 	assert.True(t, sent.Documentos.INE)
 	assert.True(t, sent.Documentos.Comprobante)
+	requireStatus(t, sendJSON(t, app, http.MethodGet, "/api/v1/lugares/"+done.ID, nil, ""), http.StatusOK)
 
 	_, err = env.Alta.GuardarPaso(ctx, cl, done.ID, sent.Version, alta.Paso{Numero: 4})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "alta_cerrada", "en revisión ya no se edita")
+	assert.Contains(t, err.Error(), "alta_cerrada", "publicado se edita desde el panel")
+	_, err = env.Alta.Publicar(ctx, cl, done.ID)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "alta_cerrada", "publicar dos veces")
+
+	notes, err := notificaciones.NewRepository(env.Mongo.DB()).ListByUser(ctx, u.ID)
+	require.NoError(t, err)
+	for _, n := range notes {
+		assert.NotEqual(t, notificaciones.KindBusinessReviewed, n.Kind, "ya no hay revisión que avisar")
+	}
 
 	// Otro dueño ve 404.
 	otro := env.CreateUser(t, "otro-envio@wherever.test")
-	_, err = env.Alta.EnviarRevision(ctx, authtest.Comerciante(otro), done.ID)
+	_, err = env.Alta.Publicar(ctx, authtest.Comerciante(otro), done.ID)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "no_encontrado")
 }
 
-func TestNegociosAlta_ColaAprobarRechazarYConcurrencia(t *testing.T) {
+// Dos publicaciones a la vez: una gana y la otra 409. Un alta rechazada antes de nv-105 se publica.
+func TestNegociosAlta_PublicarConcurrenteYRechazadoAntiguo(t *testing.T) {
 	env := authEnv(t)
-	app := env.App()
 	ctx := context.Background()
-	admin := env.CreateAdmin(t, "admin-alta@wherever.test")
-	adminToken, _ := loginHTTP(t, app, admin.Email)
 	u := env.CreateUser(t, "duena-cola@wherever.test")
-	primero := env.AltaEnRevision(t, u, "Primer local")
-	segundo := env.AltaEnRevision(t, u, "Segundo local")
+	cl := authtest.Comerciante(u)
+	primero := env.AltaCompleta(t, u, "Primer local")
 
-	resp := sendJSON(t, app, http.MethodGet, "/api/v1/admin/negocios?estado=en_revision&limite=1", nil, adminToken)
-	requireStatus(t, resp, http.StatusOK)
-	page := decode(t, resp)
-	items := list(t, page["items"])
-	require.Len(t, items, 1)
-	assert.Equal(t, primero.ID, str(t, obj(t, items[0])["id"]), "del más antiguo al más nuevo")
-	assert.NotContains(t, obj(t, items[0]), "datos_fiscales")
-	resp = sendJSON(t, app, http.MethodGet, "/api/v1/admin/negocios?limite=1&cursor="+str(t, page["siguiente_cursor"]), nil, adminToken)
-	requireStatus(t, resp, http.StatusOK)
-	assert.Equal(t, segundo.ID, str(t, obj(t, list(t, decode(t, resp)["items"])[0])["id"]))
-
-	// Rechazar sin motivo = 422; con motivo pasa a rechazado.
-	resp = withIfMatch(t, app, http.MethodPatch, "/api/v1/admin/negocios/"+segundo.ID+"/revision", map[string]any{"decision": "rechazar"}, adminToken, segundo.Version)
-	requireStatus(t, resp, http.StatusUnprocessableEntity)
-	resp = withIfMatch(t, app, http.MethodPatch, "/api/v1/admin/negocios/"+segundo.ID+"/revision", map[string]any{"decision": "rechazar", "motivo": "La INE no se lee bien"}, adminToken, segundo.Version)
-	requireStatus(t, resp, http.StatusOK)
-	rechazado := decode(t, resp)
-	assert.Equal(t, negocios.StatusRejected, rechazado["estado"])
-	assert.Equal(t, "La INE no se lee bien", obj(t, rechazado["revision"])["motivo_rechazo"])
-
-	// Dos administradores deciden a la vez: uno gana, el otro 409.
 	var wg sync.WaitGroup
 	codes := make([]int, 2)
 	for i := range codes {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			_, err := env.Alta.Decidir(ctx, authtest.ClaimsDe(admin.ID.Hex(), middleware.RoleAdmin), primero.ID, primero.Version, alta.DecisionRequest{Decision: alta.DecisionAprobar})
-			if err == nil {
+			if _, err := env.Alta.Publicar(ctx, cl, primero.ID); err == nil {
 				codes[i] = http.StatusOK
 			} else {
 				codes[i] = http.StatusConflict
@@ -175,25 +166,13 @@ func TestNegociosAlta_ColaAprobarRechazarYConcurrencia(t *testing.T) {
 	wg.Wait()
 	assert.ElementsMatch(t, []int{http.StatusOK, http.StatusConflict}, codes)
 
-	got, err := negocios.NewRepository(env.Mongo.DB()).FindByID(ctx, mustOID(t, primero.ID))
+	segundo := env.AltaCompleta(t, u, "Segundo local")
+	_, err := env.Mongo.DB().Collection(negocios.Collection).UpdateByID(ctx, mustOID(t, segundo.ID), bson.D{{Key: "$set", Value: bson.D{
+		{Key: "estado", Value: negocios.StatusRejected}, {Key: "revision.motivo_rechazo", Value: "La INE no se lee bien"}}}})
 	require.NoError(t, err)
-	assert.Equal(t, negocios.StatusApproved, got.State)
-	assert.True(t, got.Verified)
-
-	notes, err := notificaciones.NewRepository(env.Mongo.DB()).ListByUser(ctx, u.ID)
+	again, err := env.Alta.Publicar(ctx, cl, segundo.ID)
 	require.NoError(t, err)
-	kinds := map[string]int{}
-	for _, n := range notes {
-		kinds[n.Kind]++
-		assert.NotContains(t, n.Data, "motivo", "el aviso solo lleva ids")
-	}
-	assert.Equal(t, 2, kinds[notificaciones.KindBusinessReviewed])
-
-	// El rechazado se corrige y se reenvía.
-	cl := authtest.Comerciante(u)
-	again, err := env.Alta.EnviarRevision(ctx, cl, segundo.ID)
-	require.NoError(t, err)
-	assert.Equal(t, negocios.StatusReview, again.Estado)
+	assert.Equal(t, negocios.StatusApproved, again.Estado)
 	assert.Empty(t, again.Revision.MotivoRechazo)
 }
 

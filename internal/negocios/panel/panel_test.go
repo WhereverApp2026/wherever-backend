@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"github.com/WhereverApp2026/wherever-backend/internal/negocios"
 	"github.com/WhereverApp2026/wherever-backend/internal/negocios/alta"
@@ -119,27 +120,35 @@ func TestContenidoQR_LlevaElCheckin(t *testing.T) {
 	assert.Equal(t, "abc123", strings.TrimPrefix(c, esquemaQR))
 }
 
-func TestPendientes_SoloNombreDireccionUbicacion(t *testing.T) {
+// Nombre, dirección y ubicación se aplican al momento (nv-105); el slug no cambia.
+func TestIdentidadSet_AplicaAlMomento(t *testing.T) {
 	now := time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC)
 	b := negocios.Business{Name: "Antes"}
-	c, fields := pendientes(b, PerfilRequest{Descripcion: ptr("x")}, now)
-	assert.Nil(t, c)
+	set, fields := identidadSet(b, PerfilRequest{Descripcion: ptr("x")}, now)
+	assert.Empty(t, set, "la descripción va en perfilSet")
 	assert.Empty(t, fields)
 
-	c, _ = pendientes(b, PerfilRequest{Nombre: ptr("Antes")}, now)
-	assert.Nil(t, c, "el mismo nombre no espera revisión")
+	set, _ = identidadSet(b, PerfilRequest{Nombre: ptr("Antes")}, now)
+	assert.Empty(t, set, "el mismo nombre no cambia nada")
 
-	c, fields = pendientes(b, PerfilRequest{Nombre: ptr(" Después ")}, now)
-	require.NotNil(t, c)
+	set, fields = identidadSet(b, PerfilRequest{Nombre: ptr(" Café Después ")}, now)
 	assert.Empty(t, fields)
-	assert.Equal(t, "Después", c.Nombre)
-	assert.Equal(t, []string{"nombre"}, c.Campos)
+	m := valores(set)
+	assert.Equal(t, "Café Después", m["nombre"])
+	assert.Equal(t, "cafe despues", m["nombre_normalizado"])
+	assert.NotContains(t, m, "slug")
 
-	b.CambiosPendientes = c
-	c, fields = pendientes(b, PerfilRequest{Ubicacion: &alta.Ubicacion{Type: "Point", Coordinates: []float64{0, 0}}}, now)
-	require.NotNil(t, c)
-	assert.Equal(t, []string{"nombre", "ubicacion"}, c.Campos, "se suma a lo que ya esperaba")
+	set, fields = identidadSet(b, PerfilRequest{Ubicacion: &alta.Ubicacion{Type: "Point", Coordinates: []float64{0, 0}}}, now)
+	assert.Contains(t, valores(set), "ubicacion")
 	assert.NotEmpty(t, fields, "fuera de México")
+}
+
+func valores(set bson.D) map[string]any {
+	m := map[string]any{}
+	for _, e := range set {
+		m[e.Key] = e.Value
+	}
+	return m
 }
 
 func TestPerfilSet_RecalculaHorarioMin(t *testing.T) {

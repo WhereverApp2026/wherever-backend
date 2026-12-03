@@ -5,10 +5,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
-	"github.com/WhereverApp2026/wherever-backend/internal/http/middleware"
-	"github.com/WhereverApp2026/wherever-backend/internal/testutil"
 )
 
 // nv-90: experiencias y año en el paso 1, WhatsApp y redes en el paso 2.
@@ -48,40 +44,24 @@ func TestNegociosDatos_CapturaEnElAlta(t *testing.T) {
 	assert.Equal(t, "fonda.datos", obj(t, body["redes"])["instagram"])
 }
 
-// nv-90: con el negocio publicado los cuatro datos esperan al administrador; al aprobarse, la
-// ficha los muestra (WhatsApp solo como enlace) y `experiencia=` filtra.
+// nv-90 y nv-105: con el negocio publicado los cuatro datos se aplican al momento; la ficha los
+// muestra (WhatsApp solo como enlace) y `experiencia=` filtra.
 func TestNegociosDatos_CambioPendienteFichaYFiltro(t *testing.T) {
 	env := authEnv(t)
 	app := env.App()
 	u := env.CreateUser(t, "duena-datos-perfil@wherever.test")
-	b := env.AltaAprobada(t, u, "Cena Romántica")
+	b := env.AltaPublicada(t, u, "Cena Romántica")
 	token := merchantToken(t, u.ID, "jti-datos-perfil")
-	admin := env.CreateAdmin(t, "admin-datos@wherever.test")
-	adminToken := testutil.ValidTokenFor(t, admin.ID.Hex(), "jti-admin-datos", middleware.RoleAdmin)
 
 	cambios := map[string]any{"experiencias": []string{"cena", "romantico"}, "anio_apertura": 2010, "whatsapp": "+527731234567",
 		"redes": map[string]any{"instagram": "cena_romantica"}}
 	resp := withIfMatch(t, app, http.MethodPatch, "/api/v1/negocios/"+b.ID, cambios, token, b.Version)
 	requireStatus(t, resp, http.StatusOK)
 	body := decode(t, resp)
-	assert.Nil(t, body["experiencias"], "esperan revisión")
-	assert.ElementsMatch(t, []any{"experiencias", "anio_apertura", "whatsapp", "redes"}, obj(t, body["cambios_pendientes"])["campos"])
-	version := versionDe(t, body)
+	assert.Equal(t, []any{"cena", "romantico"}, body["experiencias"], "se aplican al momento")
+	assert.Equal(t, "+527731234567", body["whatsapp"], "el dueño ve su número")
 
 	ficha := sendJSON(t, app, http.MethodGet, "/api/v1/lugares/"+b.ID, nil, "")
-	requireStatus(t, ficha, http.StatusOK)
-	assert.NotContains(t, decode(t, ficha), "whatsapp_url", "nada sale antes de aprobar")
-
-	resp = sendJSON(t, app, http.MethodGet, "/api/v1/admin/negocios?estado=cambios_pendientes", nil, adminToken)
-	requireStatus(t, resp, http.StatusOK)
-	items := list(t, decode(t, resp)["items"])
-	require.Len(t, items, 1)
-	assert.Equal(t, "+527731234567", obj(t, obj(t, items[0])["cambios_pendientes"])["whatsapp"], "el administrador ve el número")
-
-	resp = withIfMatch(t, app, http.MethodPatch, "/api/v1/admin/negocios/"+b.ID+"/revision", map[string]any{"decision": "aprobar"}, adminToken, version)
-	requireStatus(t, resp, http.StatusOK)
-
-	ficha = sendJSON(t, app, http.MethodGet, "/api/v1/lugares/"+b.ID, nil, "")
 	requireStatus(t, ficha, http.StatusOK)
 	detalle := decode(t, ficha)
 	assertSnakeCase(t, detalle)

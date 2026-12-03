@@ -155,7 +155,7 @@ func TestNegociosExpediente_LecturaAdminConBitacora(t *testing.T) {
 	a := env.CreateAdmin(t, "admin-exp@wherever.test")
 	adminToken, _ := loginHTTP(t, app, a.Email)
 	u := env.CreateUser(t, "duena-bitacora@wherever.test")
-	b := env.AltaEnRevision(t, u, "Local auditado")
+	b := env.AltaPublicada(t, u, "Local auditado")
 	path := "/api/v1/admin/negocios/" + b.ID + "/documentos/ine_frente"
 
 	resp := sendJSON(t, app, http.MethodGet, path, nil, adminToken)
@@ -190,13 +190,13 @@ func TestNegociosExpediente_RetencionYArco(t *testing.T) {
 	a := env.CreateAdmin(t, "admin-retencion@wherever.test")
 	u := env.CreateUser(t, "duena-retencion@wherever.test")
 	cl := authtest.Comerciante(u)
-	b := env.AltaEnRevision(t, u, "Local retenido")
+	b := env.AltaCompleta(t, u, "Local retenido")
 	_, err := env.Alta.GuardarFiscales(ctx, cl, b.ID, alta.FiscalesRequest{RFC: "GODE561231GR8", RazonSocial: "Elena Gómez", RegimenFiscal: "612", UsoCFDI: "G03", CPFiscal: "06600"})
 	require.NoError(t, err)
 	_, err = env.Alta.GuardarCuenta(ctx, cl, b.ID, alta.CuentaRequest{CLABE: clabeValida, Titular: "Elena Gómez"})
 	require.NoError(t, err)
-	_, err = env.Alta.Decidir(ctx, admin(a.ID), b.ID, b.Version, alta.DecisionRequest{Decision: alta.DecisionAprobar})
-	require.NoError(t, err)
+	_, err = env.Alta.Publicar(ctx, cl, b.ID)
+	require.NoError(t, err, "publicar programa el borrado de la INE y el comprobante (nv-105)")
 	require.Len(t, env.Almacen.Claves(), 3)
 
 	// Antes de 90 días no se borra nada; después, la INE y el comprobante sí.

@@ -273,7 +273,7 @@ func buildModules(cfg config.Config, log *slog.Logger, mongoClient *mongo.Client
 	// Estadísticas del negocio (nv-74): la baja borra sus días; no entran en ARCO (sin usuario_id).
 	stats := estadisticas.NewService(estadisticas.NewRepository(db), businessRepo, log)
 	bookings.observadores = append(bookings.observadores, estadisticas.NewObservador(stats))
-	business := buildAlta(cfg, db, businessRepo, businessSvc, users, cursor, images, privado, notifier, registry, bookings, log)
+	business := buildAlta(cfg, db, businessRepo, businessSvc, users, images, privado, registry, bookings, log)
 	reviews := buildResenas(db, businessRepo, businessSvc, users, cursor, images, modSvc, registry, log)
 	merchant := buildPanel(db, businessRepo, businessSvc, business, images, notifier, registry, bookings, reviews, log)
 	// Instagram y sitio web del negocio pasan por las palabras bloqueadas (nv-90).

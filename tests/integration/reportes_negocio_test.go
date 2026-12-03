@@ -93,7 +93,7 @@ func TestReportesNegocio_CrearColaYResolver(t *testing.T) {
 func TestReportesNegocio_DuenoYTopeDiario(t *testing.T) {
 	env, app := amistadesEnv(t)
 	duena := env.CreateUser(t, "reportes-duena@wherever.test")
-	b := env.AltaAprobada(t, duena, "Reportes propio")
+	b := env.AltaPublicada(t, duena, "Reportes propio")
 	ownerToken := testutil.ValidTokenFor(t, duena.ID.Hex(), "jti-reportes-duena", middleware.RoleConsumer, middleware.RoleMerchant)
 	status, _ := reportarNegocio(t, app, ownerToken, mustOID(t, b.ID), map[string]string{"motivo": "horario"})
 	assert.Equal(t, http.StatusForbidden, status, "el dueño no reporta su negocio")

@@ -10,9 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/WhereverApp2026/wherever-backend/internal/http/middleware"
 	"github.com/WhereverApp2026/wherever-backend/internal/negocios"
-	"github.com/WhereverApp2026/wherever-backend/internal/negocios/alta"
 	"github.com/WhereverApp2026/wherever-backend/internal/negocios/panel"
 	"github.com/WhereverApp2026/wherever-backend/internal/testutil/authtest"
 	"github.com/WhereverApp2026/wherever-backend/internal/testutil/iatest"
@@ -31,22 +29,21 @@ func conVectores(t *testing.T, env *authtest.Env) *iatest.ServidorVectores {
 	return srv
 }
 
-func TestVectores_AprobarEditarPausarYBaja(t *testing.T) {
+func TestVectores_PublicarEditarPausarYBaja(t *testing.T) {
 	env := authEnv(t)
 	srv := conVectores(t, env)
 	ctx := context.Background()
-	admin := authtest.ClaimsDe(env.CreateAdmin(t, "admin-vec@wherever.test").ID.Hex(), middleware.RoleAdmin)
 	u := env.CreateUser(t, "duena-vec@wherever.test")
 	duena := authtest.Comerciante(u)
-	enRevision := env.AltaEnRevision(t, u, "Cafe Prueba QA")
+	enRevision := env.AltaCompleta(t, u, "Cafe Prueba QA")
 	id := mustOID(t, enRevision.ID)
-	assert.NotContains(t, vectoresGuardados(t, env), id, "en revisión no tiene vector")
+	assert.NotContains(t, vectoresGuardados(t, env), id, "en borrador no tiene vector")
 
-	// Aprobar deja su documento en vectores_negocios con una sola llamada.
-	aprobado, err := env.Alta.Decidir(ctx, admin, enRevision.ID, enRevision.Version, alta.DecisionRequest{Decision: alta.DecisionAprobar})
+	// Publicar (nv-105) deja su documento en vectores_negocios con una sola llamada.
+	aprobado, err := env.Alta.Publicar(ctx, duena, enRevision.ID)
 	require.NoError(t, err)
 	v, ok := vectoresGuardados(t, env)[id]
-	require.True(t, ok, "aprobar calcula el vector")
+	require.True(t, ok, "publicar calcula el vector")
 	assert.Equal(t, "gemini/gemini-embedding-2", v.Modelo)
 	assert.Equal(t, 1, srv.Llamadas())
 
@@ -77,16 +74,16 @@ func TestVectores_AprobarEditarPausarYBaja(t *testing.T) {
 	assert.Equal(t, 3, srv.Llamadas())
 }
 
-// Si el proveedor falla, la aprobación sale igual y el negocio espera al siguiente recálculo.
-func TestVectores_FallaDelProveedorNoCambiaLaAprobacion(t *testing.T) {
+// Si el proveedor falla, la publicación sale igual y el negocio espera al siguiente recálculo.
+func TestVectores_FallaDelProveedorNoCambiaLaPublicacion(t *testing.T) {
 	env := authEnv(t)
 	srv := conVectores(t, env)
 	srv.Responder(http.StatusInternalServerError)
 	ctx := context.Background()
-	admin := authtest.ClaimsDe(env.CreateAdmin(t, "admin-vec-falla@wherever.test").ID.Hex(), middleware.RoleAdmin)
-	enRevision := env.AltaEnRevision(t, env.CreateUser(t, "duena-vec-falla@wherever.test"), "Cafe sin vector")
+	u := env.CreateUser(t, "duena-vec-falla@wherever.test")
+	enRevision := env.AltaCompleta(t, u, "Cafe sin vector")
 
-	out, err := env.Alta.Decidir(ctx, admin, enRevision.ID, enRevision.Version, alta.DecisionRequest{Decision: alta.DecisionAprobar})
+	out, err := env.Alta.Publicar(ctx, authtest.Comerciante(u), enRevision.ID)
 	require.NoError(t, err)
 	assert.Equal(t, negocios.StatusApproved, out.Estado)
 	assert.NotContains(t, vectoresGuardados(t, env), mustOID(t, enRevision.ID))

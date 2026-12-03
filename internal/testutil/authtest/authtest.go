@@ -280,8 +280,8 @@ func build(t testing.TB, client *platformmongo.Client, rdb *goredis.Client, cfg 
 	registry.RegisterPurger(alta.NewPrivacy(businessRepo, businesses))
 	registry.RegisterPurger(expPrivacy)
 	registry.RegisterExporter(expPrivacy)
-	altaSvc := alta.NewService(businessRepo, exp, users, cursor, alta.Config{AvisoVersion: cfg.VersionApp.Aviso}, log).
-		WithImagenes(fotosNegocio).WithFichas(businesses).WithNotifier(notifier).WithTexto(mods)
+	altaSvc := alta.NewService(businessRepo, exp, users, alta.Config{AvisoVersion: cfg.VersionApp.Aviso}, log).
+		WithImagenes(fotosNegocio).WithFichas(businesses).WithTexto(mods)
 	registry.RegisterExporter(images.Privacy)
 	menuRepo := menu.NewRepository(client.DB())
 	menus := menu.NewService(menuRepo, businessRepo, log).WithImagenes(fotosNegocio)

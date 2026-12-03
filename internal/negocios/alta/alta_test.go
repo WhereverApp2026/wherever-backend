@@ -70,7 +70,5 @@ func TestNegocioResponse_SinDatosSensibles(t *testing.T) {
 	assert.Equal(t, "9713", out.CuentaDeposito.Ultimos4)
 	assert.Nil(t, out.Ubicacion, "sin paso 2 no hay ubicación")
 	assert.Equal(t, []string{}, out.Servicios)
-	item := colaItem(b, b.CreatedAt)
-	assert.Equal(t, 1, item.Fotos)
-	assert.True(t, item.Documentos.INE)
+	assert.True(t, out.Documentos.INE)
 }

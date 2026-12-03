@@ -19,7 +19,7 @@ func TestContract_Eventos(t *testing.T) {
 	env := authtest.New(t, mongoClient, redisClient, testutil.Config(config.EnvProd))
 	app := env.App()
 	duena := env.CreateUser(t, "duena-eventos-contrato@wherever.test")
-	b := env.AltaAprobada(t, duena, "Contrato Eventos")
+	b := env.AltaPublicada(t, duena, "Contrato Eventos")
 	token := testutil.ValidTokenFor(t, duena.ID.Hex(), "jti-eventos-contrato", middleware.RoleConsumer, middleware.RoleMerchant)
 	inicio := time.Now().Add(24 * time.Hour)
 	body := map[string]any{

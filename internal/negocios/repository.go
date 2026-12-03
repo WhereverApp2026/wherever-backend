@@ -52,10 +52,6 @@ func Indexes() []platformmongo.IndexSet {
 			{Keys: bson.D{{Key: "propietario_id", Value: 1}}, Options: options.Index().SetName("ix_propietario")},
 			{Keys: bson.D{{Key: "destacado_hasta", Value: -1}}, Options: options.Index().SetName("ix_destacados").SetPartialFilterExpression(exists("destacado_hasta"))},
 			{Keys: bson.D{{Key: "qr_checkin", Value: 1}}, Options: options.Index().SetName("ux_qr_checkin").SetUnique(true)},
-			{Keys: bson.D{
-				{Key: "estado", Value: 1},
-				{Key: "revision.enviado_en", Value: 1},
-			}, Options: options.Index().SetName("ix_revision")},
 			// «Con Sello» de Explorar (nv-85): solo los negocios con Sello, por calificación.
 			{Keys: bson.D{
 				{Key: "estado", Value: 1},
