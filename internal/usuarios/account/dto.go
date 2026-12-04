@@ -68,6 +68,8 @@ type NotificationsInput struct {
 	// nv-86: me gusta, comentarios y momentos; y la hora de salir del plan.
 	Social        *bool `json:"social"`
 	PlanReminders *bool `json:"recordatorios_plan"`
+	// nv-106: aviso de que un negocio favorito abrió.
+	FavoritesOpen *bool `json:"favoritos_abiertos"`
 }
 
 // PreferencesRequest es el cuerpo parcial de PATCH /usuarios/yo/preferencias. Los valores de
@@ -159,13 +161,14 @@ type QuietHoursResponse struct {
 
 // NotificationsResponse son los interruptores de notificaciones.
 type NotificationsResponse struct {
-	Bookings   bool `json:"reservas"`
-	Coupons    bool `json:"cupones"`
-	Groups     bool `json:"grupos"`
-	Reviews    bool `json:"resenas"`
+	Bookings      bool `json:"reservas"`
+	Coupons       bool `json:"cupones"`
+	Groups        bool `json:"grupos"`
+	Reviews       bool `json:"resenas"`
 	Promotions    bool `json:"promociones"`
 	Social        bool `json:"social"`
 	PlanReminders bool `json:"recordatorios_plan"`
+	FavoritesOpen bool `json:"favoritos_abiertos"`
 }
 
 // PreferencesResponse son los ajustes de la app.
@@ -317,7 +320,7 @@ func preferencesResponse(p usuarios.Preferences) PreferencesResponse {
 func notificationsResponse(n usuarios.Notifications) NotificationsResponse {
 	return NotificationsResponse{
 		Bookings: n.Bookings, Coupons: n.Coupons, Groups: n.Groups, Reviews: n.Reviews, Promotions: n.Promotions,
-		Social: n.SocialOn(), PlanReminders: n.PlanRemindersOn(),
+		Social: n.SocialOn(), PlanReminders: n.PlanRemindersOn(), FavoritesOpen: n.FavoritesOpenOn(),
 	}
 }
 

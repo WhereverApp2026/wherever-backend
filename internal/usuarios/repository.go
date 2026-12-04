@@ -97,6 +97,9 @@ type Notifications struct {
 	// los tienen). Se leen con SocialOn y PlanRemindersOn, nunca directo.
 	Social        *bool `bson:"social,omitempty"`
 	PlanReminders *bool `bson:"recordatorios_plan,omitempty"`
+	// FavoritesOpen llega con nv-106 (aviso «tu favorito abrió»); ausente = encendido. Se lee
+	// con FavoritesOpenOn.
+	FavoritesOpen *bool `bson:"favoritos_abiertos,omitempty"`
 }
 
 // SocialOn dice si recibe me gusta, comentarios, «útil» y avisos de momentos (nv-86).
@@ -104,6 +107,9 @@ func (n Notifications) SocialOn() bool { return n.Social == nil || *n.Social }
 
 // PlanRemindersOn dice si recibe la hora de salir a la siguiente parada (nv-86).
 func (n Notifications) PlanRemindersOn() bool { return n.PlanReminders == nil || *n.PlanReminders }
+
+// FavoritesOpenOn dice si recibe el aviso de que un negocio favorito abrió (nv-106).
+func (n Notifications) FavoritesOpenOn() bool { return n.FavoritesOpen == nil || *n.FavoritesOpen }
 
 // Preferences son los ajustes de la app.
 type Preferences struct {

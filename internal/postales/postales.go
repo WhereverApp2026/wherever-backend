@@ -134,11 +134,28 @@ func conMomento(r PostalResponse, momento bson.ObjectID) PostalResponse {
 
 // propiaConMomento arma la postal del dueño con el id de su momento, si lo tiene.
 func (s *Service) propiaConMomento(ctx context.Context, p Postal) (PostalResponse, error) {
-	momentos, err := s.Repo.MomentosDePostales(ctx, []bson.ObjectID{p.ID})
+	out, err := s.propiasConMomento(ctx, []Postal{p})
 	if err != nil {
-		return PostalResponse{}, errStore()
+		return PostalResponse{}, err
 	}
-	return conMomento(respuestaPostal(p, true, nil), momentos[p.ID]), nil
+	return out[0], nil
+}
+
+// propiasConMomento arma las postales del dueño con el id de su momento en una sola consulta.
+func (s *Service) propiasConMomento(ctx context.Context, rows []Postal) ([]PostalResponse, error) {
+	ids := make([]bson.ObjectID, 0, len(rows))
+	for _, p := range rows {
+		ids = append(ids, p.ID)
+	}
+	momentos, err := s.Repo.MomentosDePostales(ctx, ids)
+	if err != nil {
+		return nil, errStore()
+	}
+	items := make([]PostalResponse, 0, len(rows))
+	for _, p := range rows {
+		items = append(items, conMomento(respuestaPostal(p, true, nil), momentos[p.ID]))
+	}
+	return items, nil
 }
 
 // Album pagina las postales propias con filtros.
@@ -173,17 +190,9 @@ func (s *Service) Album(ctx context.Context, cl *middleware.Claims, q AlbumQuery
 	if err != nil {
 		return vacio, err
 	}
-	ids := make([]bson.ObjectID, 0, len(rows))
-	for _, p := range rows {
-		ids = append(ids, p.ID)
-	}
-	momentos, err := s.Repo.MomentosDePostales(ctx, ids)
+	items, err := s.propiasConMomento(ctx, rows)
 	if err != nil {
-		return vacio, errStore()
-	}
-	items := make([]PostalResponse, 0, len(rows))
-	for _, p := range rows {
-		items = append(items, conMomento(respuestaPostal(p, true, nil), momentos[p.ID]))
+		return vacio, err
 	}
 	return pagination.NewPageResult(items, next, q.Limite), nil
 }

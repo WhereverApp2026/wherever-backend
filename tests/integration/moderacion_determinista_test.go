@@ -31,7 +31,7 @@ func TestModeracion_MismoTextoMismoVeredicto(t *testing.T) {
 
 	yo := seedAmigo(t, s.env, "determinista")
 	postal := crearPostal(t, s, yo, cuerpoPostal(fotoPublicada(t, s, yo), postales.VisPrivada))
-	m := pcall(t, s.app, http.MethodPost, momentosPath, map[string]any{"postal_id": postal, "visibilidad": "privada"}, yo.token, http.StatusCreated)
+	m := pcall(t, s.app, http.MethodPost, momentosPath, map[string]any{"postal_id": postal, "visibilidad": "amigos"}, yo.token, http.StatusCreated)
 	mid := str(t, m["id"])
 	require.NotEmpty(t, s.env.IA.Peticiones(), "el texto de la postal pasa por el modelo")
 	assert.True(t, s.env.IA.Peticiones()[0].Determinista, "la moderación pide temperatura 0")

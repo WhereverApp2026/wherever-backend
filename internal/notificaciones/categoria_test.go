@@ -94,3 +94,23 @@ func TestChannelOf_AvisosNuevos(t *testing.T) {
 	assert.Equal(t, ChannelReviews, ChannelOf(KindReviewPending))
 	assert.Equal(t, ChannelGroups, ChannelOf(KindTimeToLeave))
 }
+
+// nv-106: «tu favorito abrió» tiene su interruptor (ausente = encendido) y, como la hora de
+// salir, en horario silencioso no se guarda: pasado el momento ya no sirve.
+func TestSwitch_FavoritosAbiertos(t *testing.T) {
+	off := false
+	on := usuarios.DefaultPreferences()
+	apagado := usuarios.DefaultPreferences()
+	apagado.Notifications.FavoritesOpen = &off
+	quiet := usuarios.DefaultPreferences()
+	quiet.QuietHours = &usuarios.QuietHours{From: "22:00", To: "07:00"}
+
+	assert.True(t, Storable(on, KindFavoriteOpen, at("12:00")))
+	assert.False(t, Storable(apagado, KindFavoriteOpen, at("12:00")))
+	assert.False(t, Wanted(apagado, KindFavoriteOpen, at("12:00")))
+	assert.False(t, Storable(quiet, KindFavoriteOpen, at("06:30")))
+	assert.True(t, Storable(quiet, KindFavoriteOpen, at("12:00")))
+	assert.True(t, HasSwitch(KindFavoriteOpen))
+	assert.Empty(t, CategoryOf(KindFavoriteOpen), "solo en «todo»")
+	assert.Contains(t, allKinds, KindFavoriteOpen)
+}

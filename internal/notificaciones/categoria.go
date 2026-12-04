@@ -57,7 +57,7 @@ var allKinds = []string{
 	KindFriendRequest, KindFriendAccepted, KindPlanInvite, KindVoteOpened, KindVoteClosed,
 	KindBusinessReviewed, KindGroupMessage, KindMomentTagged, KindMomentThanked, KindMomentFeatured,
 	KindReservaMensaje, KindReservaRecordatorio, KindLike, KindComment, KindReviewUseful,
-	KindReviewPending, KindCouponExpiring, KindTimeToLeave, KindDirectMessage,
+	KindReviewPending, KindCouponExpiring, KindTimeToLeave, KindDirectMessage, KindFavoriteOpen,
 }
 
 // switchOn dice si el interruptor de `preferencias.notificaciones` que apaga el tipo del todo: con
@@ -73,6 +73,8 @@ func switchOn(prefs usuarios.Notifications, kind string) (bool, bool) {
 		return prefs.Reviews, true
 	case KindTimeToLeave:
 		return prefs.PlanRemindersOn(), true
+	case KindFavoriteOpen:
+		return prefs.FavoritesOpenOn(), true
 	}
 	return true, false
 }
@@ -89,7 +91,7 @@ func Storable(prefs usuarios.Preferences, kind string, now time.Time) bool {
 	if on, _ := switchOn(prefs.Notifications, kind); !on {
 		return false
 	}
-	if kind == KindTimeToLeave {
+	if kind == KindTimeToLeave || kind == KindFavoriteOpen {
 		return !inQuietHours(prefs.QuietHours, now.In(negocios.MexicoCity()))
 	}
 	return true
