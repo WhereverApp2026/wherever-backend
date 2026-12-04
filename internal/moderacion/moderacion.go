@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+
+	"github.com/WhereverApp2026/wherever-backend/internal/ia"
 )
 
 // Veredicto es lo que decide si el contenido se publica.
@@ -127,15 +129,16 @@ func (m *Moderador) Evaluar(ctx context.Context, c Contenido) Resultado {
 		return res
 	}
 	if len(c.Imagen) > 0 {
-		m.sumar(ctx, &res, FallaImagen, func() (map[string]float64, error) {
+		_ = m.sumar(ctx, &res, FallaImagen, func() (map[string]float64, error) {
 			if m.imagen == nil {
 				return nil, errSinServicio
 			}
 			return m.imagen.EvaluarImagen(ctx, c.Imagen)
 		})
 	}
+	var errTexto error
 	if c.Texto != "" {
-		m.sumar(ctx, &res, FallaTexto, func() (map[string]float64, error) {
+		errTexto = m.sumar(ctx, &res, FallaTexto, func() (map[string]float64, error) {
 			return m.evaluarTexto(ctx, reglas, c.Texto)
 		})
 	}
@@ -143,7 +146,32 @@ func (m *Moderador) Evaluar(ctx context.Context, c Contenido) Resultado {
 	if res.Falla != "" && res.Veredicto == VeredictoAprobado {
 		res.Veredicto = VeredictoCuarentena
 	}
+	if errTexto != nil {
+		m.log.WarnContext(ctx, "moderación sin modelo", slog.String("evento", EventoSinModelo), slog.String("parte", FallaTexto),
+			slog.String("motivo", MotivoSinModelo(errTexto)), slog.String("veredicto", string(res.Veredicto)), slog.String("error", errTexto.Error()))
+	}
 	return res
+}
+
+// EventoSinModelo marca en el log un texto decidido sin la respuesta del modelo (nv-106).
+const EventoSinModelo = "moderacion_sin_modelo"
+
+// MotivoSinModelo dice por qué el texto se decidió sin modelo, sin datos del contenido.
+func MotivoSinModelo(err error) string {
+	switch {
+	case errors.Is(err, errSinServicio):
+		return FallaSinServicio
+	case errors.Is(err, ErrTextoLargo):
+		return "texto_largo"
+	case errors.Is(err, ia.ErrSaturado):
+		return "proveedor_saturado"
+	case errors.Is(err, ia.ErrProveedor):
+		return "proveedor"
+	}
+	if r := ia.ResultadoDe(err); r != ia.ResultadoError {
+		return r
+	}
+	return "proveedor"
 }
 
 var errSinServicio = errors.New("moderacion: adaptador sin configurar")
@@ -161,7 +189,8 @@ func (m *Moderador) cargarReglas(ctx context.Context) (Reglas, error) {
 
 // sumar agrega los puntajes de una parte o anota su falla. Solo registra el tipo de error,
 // nunca el contenido.
-func (m *Moderador) sumar(ctx context.Context, res *Resultado, parte string, evaluar func() (map[string]float64, error)) {
+// El texto lo registra Evaluar con el veredicto final ("moderación sin modelo", nv-106).
+func (m *Moderador) sumar(ctx context.Context, res *Resultado, parte string, evaluar func() (map[string]float64, error)) error {
 	puntajes, err := evaluar()
 	for filtro, p := range puntajes {
 		res.Puntajes[filtro] = max(res.Puntajes[filtro], p)
@@ -174,8 +203,11 @@ func (m *Moderador) sumar(ctx context.Context, res *Resultado, parte string, eva
 		if res.Falla == "" {
 			res.Falla = falla
 		}
-		m.log.WarnContext(ctx, "moderación sin resultado", slog.String("parte", parte), slog.String("error", err.Error()))
+		if parte != FallaTexto {
+			m.log.WarnContext(ctx, "moderación sin resultado", slog.String("parte", parte), slog.String("error", err.Error()))
+		}
 	}
+	return err
 }
 
 // evaluarTexto aplica primero las reglas locales; una palabra bloqueada rechaza sin gastar

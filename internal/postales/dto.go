@@ -104,20 +104,22 @@ type AutorView struct {
 // PostalResponse es una postal. `imagen_id` y `plan_id` solo los ve el dueño; `imagen_url`
 // solo existe con la imagen publicada.
 type PostalResponse struct {
-	ID            string     `json:"id"`
-	Autor         *AutorView `json:"autor,omitempty"`
-	ImagenID      string     `json:"imagen_id,omitempty"`
-	ImagenURL     string     `json:"imagen_url,omitempty"`
-	Estilo        string     `json:"estilo"`
-	Texto         string     `json:"texto"`
-	Visibilidad   string     `json:"visibilidad"`
-	Estado        string     `json:"estado"`
-	PlanID        *string    `json:"plan_id"`
-	NegocioID     *string    `json:"negocio_id"`
-	Propia        bool       `json:"propia"`
-	Version       int        `json:"version"`
-	CreadoEn      time.Time  `json:"creado_en"`
-	ActualizadoEn time.Time  `json:"actualizado_en"`
+	ID          string     `json:"id"`
+	Autor       *AutorView `json:"autor,omitempty"`
+	ImagenID    string     `json:"imagen_id,omitempty"`
+	ImagenURL   string     `json:"imagen_url,omitempty"`
+	Estilo      string     `json:"estilo"`
+	Texto       string     `json:"texto"`
+	Visibilidad string     `json:"visibilidad"`
+	Estado      string     `json:"estado"`
+	PlanID      *string    `json:"plan_id"`
+	NegocioID   *string    `json:"negocio_id"`
+	// MomentoID es el momento publicado con esta postal (nv-106); solo al dueño y solo si existe.
+	MomentoID     *string   `json:"momento_id,omitempty"`
+	Propia        bool      `json:"propia"`
+	Version       int       `json:"version"`
+	CreadoEn      time.Time `json:"creado_en"`
+	ActualizadoEn time.Time `json:"actualizado_en"`
 }
 
 // PostalCorta es la postal dentro de un momento.

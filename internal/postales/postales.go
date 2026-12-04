@@ -123,6 +123,24 @@ func respuestaPostal(p Postal, propia bool, autor *AutorView) PostalResponse {
 	return out
 }
 
+// conMomento pone `momento_id` en la postal del dueño si se publicó como momento (nv-106).
+func conMomento(r PostalResponse, momento bson.ObjectID) PostalResponse {
+	if !momento.IsZero() {
+		id := momento.Hex()
+		r.MomentoID = &id
+	}
+	return r
+}
+
+// propiaConMomento arma la postal del dueño con el id de su momento, si lo tiene.
+func (s *Service) propiaConMomento(ctx context.Context, p Postal) (PostalResponse, error) {
+	momentos, err := s.Repo.MomentosDePostales(ctx, []bson.ObjectID{p.ID})
+	if err != nil {
+		return PostalResponse{}, errStore()
+	}
+	return conMomento(respuestaPostal(p, true, nil), momentos[p.ID]), nil
+}
+
 // Album pagina las postales propias con filtros.
 func (s *Service) Album(ctx context.Context, cl *middleware.Claims, q AlbumQuery) (pagination.PageResult[PostalResponse], error) {
 	var vacio pagination.PageResult[PostalResponse]
@@ -155,9 +173,17 @@ func (s *Service) Album(ctx context.Context, cl *middleware.Claims, q AlbumQuery
 	if err != nil {
 		return vacio, err
 	}
+	ids := make([]bson.ObjectID, 0, len(rows))
+	for _, p := range rows {
+		ids = append(ids, p.ID)
+	}
+	momentos, err := s.Repo.MomentosDePostales(ctx, ids)
+	if err != nil {
+		return vacio, errStore()
+	}
 	items := make([]PostalResponse, 0, len(rows))
 	for _, p := range rows {
-		items = append(items, respuestaPostal(p, true, nil))
+		items = append(items, conMomento(respuestaPostal(p, true, nil), momentos[p.ID]))
 	}
 	return pagination.NewPageResult(items, next, q.Limite), nil
 }
@@ -196,7 +222,7 @@ func (s *Service) Postal(ctx context.Context, cl *middleware.Claims, raw string)
 		return PostalResponse{}, err
 	}
 	if rel.Dueno {
-		return respuestaPostal(p, true, nil), nil
+		return s.propiaConMomento(ctx, p)
 	}
 	autores, err := s.autores(ctx, []bson.ObjectID{p.UsuarioID}, &me)
 	if err != nil {
@@ -260,7 +286,7 @@ func (s *Service) EditarPostal(ctx context.Context, cl *middleware.Claims, raw s
 	if nueva.Texto != p.Texto && nueva.TextoEstado == TextoEnRevision {
 		s.encolar(ctx, TipoColaPostal, p.ID, me, nueva.Texto, res)
 	}
-	return respuestaPostal(out, true, nil), nil
+	return s.propiaConMomento(ctx, out)
 }
 
 // editada aplica el cuerpo y valida imagen nueva, texto y visibilidad frente al momento.

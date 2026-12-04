@@ -288,6 +288,31 @@ func (r *Repository) MomentoDePostal(ctx context.Context, postal bson.ObjectID) 
 	return uno[Momento](ctx, r.momentos, bson.D{{Key: "postal_id", Value: postal}})
 }
 
+// MomentosDePostales devuelve el id del momento de cada postal que lo tiene (ux_momento_postal),
+// para que el dueño abra el momento desde su lista (nv-106).
+func (r *Repository) MomentosDePostales(ctx context.Context, postales []bson.ObjectID) (map[bson.ObjectID]bson.ObjectID, error) {
+	out := map[bson.ObjectID]bson.ObjectID{}
+	if len(postales) == 0 {
+		return out, nil
+	}
+	cur, err := r.momentos.Find(ctx, bson.D{{Key: "postal_id", Value: bson.D{{Key: "$in", Value: postales}}}},
+		options.Find().SetProjection(bson.D{{Key: "_id", Value: 1}, {Key: "postal_id", Value: 1}}))
+	if err != nil {
+		return nil, err
+	}
+	var rows []struct {
+		ID       bson.ObjectID `bson:"_id"`
+		PostalID bson.ObjectID `bson:"postal_id"`
+	}
+	if err := cur.All(ctx, &rows); err != nil {
+		return nil, err
+	}
+	for _, m := range rows {
+		out[m.PostalID] = m.ID
+	}
+	return out, nil
+}
+
 // Feed pagina los momentos publicados de los autores (ix_feed).
 func (r *Repository) Feed(ctx context.Context, autores []bson.ObjectID, after *Pos, limit int) ([]Momento, error) {
 	filter := bson.D{

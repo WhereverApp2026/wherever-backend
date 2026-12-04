@@ -241,3 +241,43 @@ func TestGemini_NombreNoIncluyeLaLlave(t *testing.T) {
 	assert.Equal(t, "gemini/modelo-prueba", g.Nombre())
 	assert.False(t, strings.Contains(g.Nombre(), llaveFalsa))
 }
+
+// nv-106: la moderación pide temperatura 0; el resto conserva la de siempre.
+func TestGemini_DeterministaPideTemperaturaCero(t *testing.T) {
+	temperatura := func(det bool) any {
+		var cuerpo struct {
+			Config map[string]any `json:"generationConfig"`
+		}
+		g := servidor(t, func(w http.ResponseWriter, r *http.Request) {
+			raw, _ := io.ReadAll(r.Body)
+			_ = json.Unmarshal(raw, &cuerpo)
+			_, _ = io.WriteString(w, respuestaGemini(`{"animo":"relax"}`, "STOP"))
+		})
+		pet := peticion()
+		pet.Determinista = det
+		_, err := g.Generar(context.Background(), pet)
+		require.NoError(t, err)
+		return cuerpo.Config["temperature"]
+	}
+	assert.InDelta(t, 0.0, temperatura(true), 0)
+	assert.InDelta(t, 0.2, temperatura(false), 1e-9)
+
+	pet := peticion()
+	det := pet
+	det.Determinista = true
+	assert.NotEqual(t, ia.Huella("m", pet), ia.Huella("m", det), "la caché no mezcla salidas con y sin temperatura 0")
+}
+
+func TestGemini_503EsSaturado(t *testing.T) {
+	for _, estado := range []int{http.StatusBadGateway, http.StatusServiceUnavailable} {
+		g := servidor(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(estado) })
+		_, err := g.Generar(context.Background(), peticion())
+		require.ErrorIs(t, err, ia.ErrSaturado)
+		require.ErrorIs(t, err, ia.ErrProveedor)
+		assert.Equal(t, ia.ResultadoError, ia.ResultadoDe(err), "en usos_ia sigue siendo error")
+	}
+	g := servidor(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusInternalServerError) })
+	_, err := g.Generar(context.Background(), peticion())
+	assert.NotErrorIs(t, err, ia.ErrSaturado, "un 500 no se reintenta")
+	assert.Equal(t, ia.ResultadoTope, ia.ResultadoDe(ia.ErrTope))
+}
