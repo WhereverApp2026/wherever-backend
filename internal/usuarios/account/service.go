@@ -312,6 +312,7 @@ func (s *Service) PatchPreferences(ctx context.Context, claims *middleware.Claim
 		setIf(&set, "preferencias.notificaciones.promociones", n.Promotions)
 		setIf(&set, "preferencias.notificaciones.social", n.Social)
 		setIf(&set, "preferencias.notificaciones.recordatorios_plan", n.PlanReminders)
+		setIf(&set, "preferencias.notificaciones.favoritos_abiertos", n.FavoritesOpen)
 	}
 	user, err := s.users.Update(ctx, userID, set)
 	if err != nil {

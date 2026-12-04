@@ -229,6 +229,18 @@ var resultados = []struct {
 	{ErrLimiteDesconocido, ResultadoSinLimite},
 }
 
+// ResultadoDe es el resultado que se registra para un error del modelo o de la guardia; la
+// moderación lo usa como motivo de una decisión sin modelo (nv-106).
+func ResultadoDe(err error) string {
+	switch {
+	case errors.Is(err, ErrTope):
+		return ResultadoTope
+	case errors.Is(err, ErrGastoDesconocido):
+		return ResultadoSinGasto
+	}
+	return resultadoDe(err)
+}
+
 func resultadoDe(err error) string {
 	if err == nil {
 		return ResultadoOK
@@ -255,7 +267,12 @@ func Huella(modelo string, pet Peticion) string {
 		esquema = nil
 	}
 	h := sha256.New()
-	for _, parte := range []string{modelo, pet.Instrucciones, pet.Contexto, Normalizar(pet.TextoUsuario), string(esquema), strconv.Itoa(pet.MaxTokens)} {
+	partes := []string{modelo, pet.Instrucciones, pet.Contexto, Normalizar(pet.TextoUsuario), string(esquema), strconv.Itoa(pet.MaxTokens)}
+	if pet.Determinista {
+		// Solo cuando aplica, para no cambiar las huellas que ya están en caché (nv-106).
+		partes = append(partes, "determinista")
+	}
+	for _, parte := range partes {
 		_, _ = h.Write([]byte(strconv.Itoa(len(parte)) + ":" + parte + "|"))
 	}
 	return hex.EncodeToString(h.Sum(nil))

@@ -50,6 +50,9 @@ const (
 	KindTimeToLeave    = "hora_de_salir"
 	// KindDirectMessage es el mensaje directo de un amigo (nv-87), agrupado por conversación.
 	KindDirectMessage = "mensaje_directo"
+	// KindFavoriteOpen avisa que un negocio favorito acaba de abrir (nv-106): solo
+	// `negocio_id`, una vez por negocio y día y a lo más FavoriteOpenPerDay al día.
+	KindFavoriteOpen = "favorito_abierto"
 )
 
 // Límites de la spec.

@@ -64,14 +64,18 @@ type iaClientes struct {
 // (IA_CONSEJO_DIA) y a la descripción del negocio (nv-75). nv-101 suma el texto de eventos,
 // de los reportes de negocios y de la descripción del perfil: cada uno gasta una llamada de la
 // guardia (IA_LIMITE_*). Sin guardia siguen como antes: sin modelo, el texto queda en revisión.
-func (c iaClientes) conectar(guardia *ia.Guardia, log *slog.Logger) {
+//
+// nv-106: la moderación de texto pide temperatura 0 y guarda los puntajes en `cache` (7 días),
+// así el mismo texto da el mismo veredicto.
+func (c iaClientes) conectar(guardia *ia.Guardia, cache ia.Cache, log *slog.Logger) {
+	texto := func() moderacion.TextoModerador { return moderacion.NewTextoIA(guardia).WithCache(cache) }
 	c.consejos.WithIA(guardia, c.consejoDia)
 	c.panel.WithIA(guardia)
 	c.cupones.WithIA(guardia)
-	c.resenas.WithIA(guardia).WithModeracion(moderacion.New(nil, moderacion.NewTextoIA(guardia), c.moderacion, log), c.moderacion)
-	c.postales.WithModeracion(moderacion.New(nil, moderacion.NewTextoIA(guardia), c.moderacion, log), c.moderacion)
-	c.reacciones.WithModeracion(moderacion.New(nil, moderacion.NewTextoIA(guardia), c.moderacion, log), c.moderacion)
-	c.eventos.WithModeracion(moderacion.New(nil, moderacion.NewTextoIA(guardia), c.moderacion, log), c.moderacion)
-	c.reportes.WithModeracion(moderacion.New(nil, moderacion.NewTextoIA(guardia), c.moderacion, log))
-	c.perfil.WithModeracion(moderacion.New(nil, moderacion.NewTextoIA(guardia), c.moderacion, log))
+	c.resenas.WithIA(guardia).WithModeracion(moderacion.New(nil, texto(), c.moderacion, log), c.moderacion)
+	c.postales.WithModeracion(moderacion.New(nil, texto(), c.moderacion, log), c.moderacion)
+	c.reacciones.WithModeracion(moderacion.New(nil, texto(), c.moderacion, log), c.moderacion)
+	c.eventos.WithModeracion(moderacion.New(nil, texto(), c.moderacion, log), c.moderacion)
+	c.reportes.WithModeracion(moderacion.New(nil, texto(), c.moderacion, log))
+	c.perfil.WithModeracion(moderacion.New(nil, texto(), c.moderacion, log))
 }

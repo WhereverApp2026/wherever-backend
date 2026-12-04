@@ -141,3 +141,35 @@ func TestLugares_CoverAndDetailHideControlFields(t *testing.T) {
 	assert.NotNil(t, d.Tags)
 	assert.Equal(t, Point{}, pointOf(Location{}))
 }
+
+// nv-106: AbreEntre es la transición de cerrado a abierto dentro del rango.
+func TestAbreEntre_TransicionACerradoAbierto(t *testing.T) {
+	// Jueves 2026-12-03 en México (día 4).
+	en := func(hhmm string) time.Time {
+		tt, err := time.ParseInLocation("2006-01-02 15:04", "2026-12-03 "+hhmm, MexicoCity())
+		require.NoError(t, err)
+		return tt
+	}
+	rango := func(hhmm string) (time.Time, time.Time) { return en(hhmm).Add(-10 * time.Minute), en(hhmm) }
+	jueves, miercoles := 4, 3
+	cases := []struct {
+		name    string
+		windows []VentanaMin
+		hasta   string
+		want    bool
+	}{
+		{"abre a las 12:00, se mira a las 12:03", []VentanaMin{{Dia: jueves, Desde: 720, Hasta: 1200}}, "12:03", true},
+		{"abre justo al final del rango", []VentanaMin{{Dia: jueves, Desde: 720, Hasta: 1200}}, "12:00", true},
+		{"abrió hace más de 10 min", []VentanaMin{{Dia: jueves, Desde: 720, Hasta: 1200}}, "12:11", false},
+		{"todavía no abre", []VentanaMin{{Dia: jueves, Desde: 720, Hasta: 1200}}, "11:59", false},
+		{"24 horas no abre", []VentanaMin{{Dia: miercoles, Desde: 0, Hasta: 1440}, {Dia: jueves, Desde: 0, Hasta: 1440}}, "00:03", false},
+		{"ventana pegada a otra no abre", []VentanaMin{{Dia: jueves, Desde: 600, Hasta: 720}, {Dia: jueves, Desde: 720, Hasta: 1200}}, "12:03", false},
+		{"abre a medianoche tras cerrar", []VentanaMin{{Dia: miercoles, Desde: 600, Hasta: 1380}, {Dia: jueves, Desde: 0, Hasta: 120}}, "00:05", true},
+		{"cruce de medianoche de ayer sigue abierto", []VentanaMin{{Dia: miercoles, Desde: 1200, Hasta: 1560}, {Dia: jueves, Desde: 0, Hasta: 120}}, "00:05", false},
+		{"otro día", []VentanaMin{{Dia: miercoles, Desde: 720, Hasta: 1200}}, "12:03", false},
+	}
+	for _, tc := range cases {
+		desde, hasta := rango(tc.hasta)
+		assert.Equal(t, tc.want, AbreEntre(tc.windows, desde, hasta), tc.name)
+	}
+}

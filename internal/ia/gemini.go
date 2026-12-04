@@ -18,10 +18,12 @@ import (
 const GeminiURLBase = "https://generativelanguage.googleapis.com/v1beta"
 
 const (
-	geminiMaxTokens      = 1024
-	geminiTemperatura    = 0.2
-	geminiMaxRespuesta   = 1 << 20
-	geminiTimeoutDefault = 25 * time.Second
+	geminiMaxTokens   = 1024
+	geminiTemperatura = 0.2
+	// geminiTemperaturaFija es la de una petición Determinista (nv-106).
+	geminiTemperaturaFija = 0.0
+	geminiMaxRespuesta    = 1 << 20
+	geminiTimeoutDefault  = 25 * time.Second
 )
 
 // GeminiConfig configura el adaptador. La llave sale de GEMINI_API_KEY (SSM en AWS).
@@ -185,6 +187,10 @@ func (g *Gemini) armar(pet Peticion) geminiPeticion {
 	if maxTokens <= 0 {
 		maxTokens = geminiMaxTokens
 	}
+	temperatura := geminiTemperatura
+	if pet.Determinista {
+		temperatura = geminiTemperaturaFija
+	}
 	return geminiPeticion{
 		SystemInstruction: geminiContenido{Parts: []geminiParte{{Text: pet.Instrucciones}}},
 		Contents:          []geminiContenido{{Role: "user", Parts: partes}},
@@ -192,7 +198,7 @@ func (g *Gemini) armar(pet Peticion) geminiPeticion {
 			"responseMimeType":   "application/json",
 			"responseJsonSchema": pet.Esquema,
 			"maxOutputTokens":    maxTokens,
-			"temperature":        geminiTemperatura,
+			"temperature":        temperatura,
 		},
 	}
 }
@@ -243,6 +249,8 @@ func errorDeEstado(resp *http.Response, datos []byte) error {
 		return &LimiteError{Espera: espera(resp.Header.Get("Retry-After"), ge)}
 	case http.StatusRequestTimeout, http.StatusGatewayTimeout:
 		return ErrTiempo
+	case http.StatusBadGateway, http.StatusServiceUnavailable:
+		return fmt.Errorf("%w: %w: HTTP %d %s", ErrProveedor, ErrSaturado, resp.StatusCode, ge.Error.Status)
 	default:
 		return fmt.Errorf("%w: HTTP %d %s", ErrProveedor, resp.StatusCode, ge.Error.Status)
 	}

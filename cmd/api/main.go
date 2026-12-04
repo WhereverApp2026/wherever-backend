@@ -551,7 +551,7 @@ func buildAsistente(cfg config.IA, deps iaDeps, clientes iaClientes, fuente reco
 	var modelo ia.Modelo
 	if guardia != nil {
 		modelo = guardia
-		clientes.conectar(guardia, log)
+		clientes.conectar(guardia, ia.NewCacheRedis(deps.redis), log)
 	}
 	sem, err := buildSemantica(cfg, deps.redis, deps.db, pesos, log)
 	if err != nil {

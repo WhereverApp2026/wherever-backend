@@ -28,6 +28,9 @@ type Peticion struct {
 	Esquema map[string]any
 	// MaxTokens limita la salida; 0 usa el valor del adaptador.
 	MaxTokens int
+	// Determinista pide temperatura 0: la misma entrada da la misma clasificación (nv-106,
+	// moderación). Sin él, el adaptador usa su temperatura de siempre.
+	Determinista bool
 }
 
 // Respuesta es la salida JSON del modelo y su consumo, para el tope de gasto (nv-27).
@@ -46,6 +49,9 @@ var (
 	ErrTiempo = errors.New("ia: tiempo agotado")
 	// ErrProveedor: error del servicio o de configuración (5xx, 4xx que no es 429).
 	ErrProveedor = errors.New("ia: error del proveedor")
+	// ErrSaturado: el proveedor respondió 502 o 503 (sin capacidad por ahora). Va junto con
+	// ErrProveedor; la moderación lo reintenta una vez (nv-106).
+	ErrSaturado = errors.New("ia: proveedor saturado")
 	// ErrRespuestaInvalida: la salida no es JSON o no cumple el esquema.
 	ErrRespuestaInvalida = errors.New("ia: respuesta inválida")
 	// ErrBloqueada: el proveedor bloqueó la entrada o la salida por sus filtros.

@@ -102,6 +102,7 @@
         "movilidad_default": "string",
         "notificaciones": {
           "cupones": "bool",
+          "favoritos_abiertos": "bool",
           "grupos": "bool",
           "promociones": "bool",
           "recordatorios_plan": "bool",
